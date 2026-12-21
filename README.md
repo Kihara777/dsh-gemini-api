@@ -61,6 +61,9 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 | `timeouts.analyze` / `generate` / `delegate` | 5 / 20 / 15 分钟 | 工具调用超时 |
 | `retry.maxRetries` / `baseDelayMs` / `maxDelayMs` | 2 / 1000 / 15000 | 429 与可安全重试请求的有界指数退避 |
 | `usageLog` | `$DSH_HOME/gemini-api/usage.jsonl` | 调用账本 JSONL；设为 `false` 可关闭 |
+| `budget.enabled` | `false` | 开启调用前预算闸门（需 `usageLog`） |
+| `budget.maxCallsPerDay` / `maxEstimatedUsdPerDay` / `maxEstimatedUsdPerCall` | 0 / 0 / 0 | 每日次数、每日估算美元、已知单次单价上限；0 为不限 |
+| `budget.pricing` | 内置 Gemini 4 三档与 `lyria-4` | 单价表（`inputPerMillionUsd`/`outputPerMillionUsd`/`perRequestUsd`），生成模型按你的账单补 |
 
 模型选择指南：默认 `gemini-4-neon`（编码与 agentic 主力，快）；日常省钱用 `gemini-4-hydrogen`；最难的任务用 `gemini-4-carbon`。不要使用已弃用的 `gemini-4-argon` 或 `Pro/Flash/Flash-Lite Latest` 滚动别名。
 
@@ -86,7 +89,11 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 
 ## 用量账本
 
-每次调用（成功、拒绝、失败）追写一行 JSON 到 `usageLog`：时间、工具、模型、kind、文件数量与字节数、耗时、状态、tokens（若返回）、产物路径、错误码/状态码。不写文件内容、提示词或密钥。写入失败不会中断已发生的调用，但会在日志里留 warning。
+每次调用（成功、拒绝、失败、预算拦截）追写一行 JSON 到 `usageLog`：时间、工具、模型、kind、文件数量与字节数、耗时、状态、tokens（若返回）、估算美元（若可估算）、产物路径、错误码/状态码。不写文件内容、提示词或密钥。写入失败不会中断已发生的调用，但会在日志里留 warning。
+
+## 预算守卫
+
+`budget.enabled: true` 时，每次调用前读取账本（UTC 日界）检查：今日调用数、今日估算花费、已知单次单价是否超限；超限直接返回提示，不向用户提问、不发送文件、不调用 API。生成的 `estimatedCostUsd` 是**估算，不是账单**；`inputPerMillionUsd` / `outputPerMillionUsd` 按返回的 tokens 事后计入，`perRequestUsd` 可按单次预检。内置单价只覆盖 Gemini 4 三档与 `lyria-4`，图像/视频模型请按你的账单在 `budget.pricing` 中配置；未知单价记为 `null` 且不会凭估算拦截。开启预算但 `usageLog: false` 会 fail-closed（所有调用被拦截并提示原因）。
 
 ## 开发
 

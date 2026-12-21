@@ -48,3 +48,32 @@ test('retry and usageLog defaults and overrides', () => {
   assert.deepEqual(custom.retry, { maxRetries: 0, baseDelayMs: 5, maxDelayMs: 50 });
   assert.equal(custom.usageLog, '/tmp/u.jsonl');
 });
+
+test('budget defaults, pricing merge and validation', () => {
+  const cfg = resolveConfig();
+  assert.equal(cfg.budget.enabled, false);
+  assert.equal(cfg.budget.maxCallsPerDay, 0);
+  assert.equal(cfg.budget.maxEstimatedUsdPerDay, 0);
+  assert.equal(cfg.budget.maxEstimatedUsdPerCall, 0);
+  assert.equal(cfg.budget.pricing['gemini-4-neon'].inputPerMillionUsd, 3);
+  assert.equal(cfg.budget.pricing['lyria-4'].perRequestUsd, 0.1);
+  const custom = resolveConfig({
+    budget: {
+      enabled: true,
+      maxCallsPerDay: 4,
+      maxEstimatedUsdPerDay: 2.5,
+      maxEstimatedUsdPerCall: 0.2,
+      pricing: {
+        'gemini-4-neon': { inputPerMillionUsd: 1, outputPerMillionUsd: -1 },
+        'gemini-nano-banana-3': { perRequestUsd: 0.07 },
+      },
+    },
+  });
+  assert.equal(custom.budget.enabled, true);
+  assert.equal(custom.budget.maxCallsPerDay, 4);
+  assert.equal(custom.budget.maxEstimatedUsdPerDay, 2.5);
+  assert.equal(custom.budget.maxEstimatedUsdPerCall, 0.2);
+  assert.equal(custom.budget.pricing['gemini-4-neon'].inputPerMillionUsd, 1);
+  assert.equal(custom.budget.pricing['gemini-4-neon'].outputPerMillionUsd, 15);
+  assert.equal(custom.budget.pricing['gemini-nano-banana-3'].perRequestUsd, 0.07);
+});

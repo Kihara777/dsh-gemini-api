@@ -314,6 +314,7 @@ test('usage ledger records ok and declined calls without secrets', async () => {
     assert.equal(records[0].fileCount, 1);
     assert.equal(records[0].usage.totalTokenCount, 15);
     assert.equal(Number.isInteger(records[0].durationMs), true);
+    assert.ok(Math.abs(records[0].estimatedCostUsd - 0.000081) < 1e-9);
     assert.equal(records[1].status, 'declined');
     assert.equal(records[1].reason, 'skipped');
     assert.equal(JSON.stringify(records).includes('hello'), false);
@@ -344,4 +345,99 @@ test('usage ledger records failed calls with error code', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('daily budget blocks before asking or sending', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-budget-'));
+  try {
+    await writeFile(join(dir, 'note.txt'), 'hello');
+    const logPath = join(dir, 'usage.jsonl');
+    await writeFile(logPath, JSON.stringify({
+      ts: new Date().toISOString(),
+      tool: 'gemini_analyze',
+      status: 'ok',
+      estimatedCostUsd: 1,
+    }) + '\n');
+    const fetchImpl = makeFetcher([]);
+    const env = setup({
+      cwd: dir,
+      usageLog: logPath,
+      config: { budget: { enabled: true, maxEstimatedUsdPerDay: 0.5 } },
+      fetchImpl,
+      answer: () => { throw new Error('should not ask'); },
+    });
+    const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec());
+    assert.match(output, /今日估算花费已达上限/);
+    assert.equal(env.asked.length, 0);
+    assert.equal(fetchImpl.calls.length, 0);
+    const records = (await readFile(logPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(records.at(-1).status, 'blocked');
+    assert.equal(records.at(-1).reason, 'budget-usd-day');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('daily call budget blocks the second call', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-budget-calls-'));
+  try {
+    const logPath = join(dir, 'usage.jsonl');
+    const firstFetch = makeFetcher([
+      jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }),
+    ]);
+    const first = setup({
+      cwd: dir,
+      usageLog: logPath,
+      config: { budget: { enabled: true, maxCallsPerDay: 1 } },
+      fetchImpl: firstFetch,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+    });
+    await first.tools.get('gemini_analyze').execute({ prompt: 'x', files: [] }, exec());
+    const secondFetch = makeFetcher([]);
+    const second = setup({
+      cwd: dir,
+      usageLog: logPath,
+      config: { budget: { enabled: true, maxCallsPerDay: 1 } },
+      fetchImpl: secondFetch,
+      answer: () => { throw new Error('should not ask'); },
+    });
+    const output = await second.tools.get('gemini_analyze').execute({ prompt: 'x', files: [] }, exec());
+    assert.match(output, /调用次数已达上限/);
+    assert.equal(second.asked.length, 0);
+    assert.equal(secondFetch.calls.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a known per-request price is checked against the single-call cap', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-budget-call-'));
+  try {
+    const fetchImpl = makeFetcher([]);
+    const env = setup({
+      cwd: dir,
+      usageLog: join(dir, 'usage.jsonl'),
+      config: { budget: { enabled: true, maxEstimatedUsdPerCall: 0.05 } },
+      fetchImpl,
+      answer: () => { throw new Error('should not ask'); },
+    });
+    const output = await env.tools.get('gemini_generate').execute({ kind: 'music', prompt: 'x' }, exec());
+    assert.match(output, /单价估算.*单次上限/);
+    assert.equal(env.asked.length, 0);
+    assert.equal(fetchImpl.calls.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('budget enabled without a usage ledger fails closed', async () => {
+  const env = setup({
+    usageLog: false,
+    config: { budget: { enabled: true, maxCallsPerDay: 1 } },
+    fetchImpl: makeFetcher([]),
+    answer: () => { throw new Error('should not ask'); },
+  });
+  const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [] }, exec());
+  assert.match(output, /usageLog 被禁用/);
+  assert.equal(env.asked.length, 0);
 });
