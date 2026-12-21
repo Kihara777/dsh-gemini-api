@@ -12,6 +12,8 @@ DeepSeek Harness（DSH）的多模态委派插件：当 DeepSeek 在多模态任
 
 内置技能 `gemini-multimodal` 指导主代理何时触发、如何选择工具、确认与隐私、结果评估（不得盲信 Gemini 的观察）。
 
+文档：[实现细节](docs/DETAIL.md) · [安全说明](SECURITY.md) · [兼容性与弃用跟踪](docs/COMPATIBILITY.md) · [变更日志](CHANGELOG.md) · [维护日志](MAINTENANCE.md)。
+
 ## 安装
 
 ### 从 GitHub 源码安装
@@ -35,6 +37,10 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 ```
 
 本机掌灯模式使用**预设级挂载**：NixKits 注入包（profile 行设 `config = { enabled = false; }`），Kitsunome 的 `presets/lampkeeper/overlay.yml` 再以 `config = { enabled = true; }` 挂进掌灯预设，工具与技能只在掌灯会话出现。
+
+### 发布渠道决定
+
+当前发布渠道是 **GitHub 源码（`dsh plugin add github:…`）+ NixKits 薄封装**；**暂不发布 npm**。原因：DSH 插件以 bundle patch 与 GitHub 安装为主，npm 发布需要额外的 registry 账号与版本流程，当前不增加这条维护面；等公开发布需求出现时再单独立项决定。该决定记录在 [维护日志](MAINTENANCE.md) 与本文件中。
 
 ## 凭据
 
@@ -116,6 +122,15 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 ```bash
 node --test test/*.test.mjs
 ```
+
+GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 上跑：单测、`node --check` 语法检查、`npm pack --dry-run` 产物清单；真实付费 API 不进 CI。
+
+## 质量门
+
+- 单测：`node --test test/*.test.mjs`（当前 58 项）。
+- 语法：`node --check lib/*.js`。
+- 产物：`npm pack --dry-run` 检查 `files` 白名单（含 lib/skills/locale/docs/CHANGELOG）。
+- 真实 API 冒烟：手动运行，覆盖理解/图像/视频/音乐、Files API 与子代理路由；结果写入日记/维护日志。
 
 ## 许可
 

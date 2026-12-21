@@ -1,0 +1,19 @@
+# Changelog
+
+本文件记录 dsh-gemini-api 的用户可见变化。格式遵循 Keep a Changelog 的意图；版本遵循 SemVer。
+
+## [Unreleased] — 产品化目标 v1.0.0
+
+- 子代理授权边界：只有 `gemini_delegate` 获批启动的子代理可免确认调用直连工具；普通 subagent 直接调用会被拒绝。
+- 错误分类与有界重试：429/402/401/403/404/400/5xx/网络/取消/非 JSON 有稳定 code；429 与安全 GET 可配指数退避，生成 POST 的 5xx 不自动重试。
+- 用量账本：默认 `$DSH_HOME/gemini-api/usage.jsonl`，记录成功/拒绝/失败/预算拦截；不含提示词、文件内容或密钥；工具结果附 token 摘要。
+- 预算守卫：`budget.enabled` 时按 UTC 日界检查每日次数、每日估算美元、已知单次单价；超限不调用；`usageLog: false` 时 fail-closed。
+- 生成参数：图像 `aspect_ratio`/`image_size`/`background`，视频 `aspect_ratio`/`resolution`/`duration`；参数在提问与计费前校验；图像生成迁移 Interactions API。
+- 大文件 Files API 实测：27.7MB 视频真实走 upload → ACTIVE → fileData。
+- 发布基础：README/配置参考/DETAIL/SECURITY/CHANGELOG/兼容性说明；GitHub Actions 质量门；NixKits 薄封装同步。
+
+## [0.1.0] - 2026-12-21
+
+- 初始版本：`gemini_analyze`、`gemini_generate`、`gemini_delegate` 三个工具与 `gemini-multimodal` 技能。
+- 用户同意提问（`askTimed`，120s pending 不发送）；自定义回答支持「同意」与模型简称。
+- 默认模型：`gemini-4-neon`、`gemini-nano-banana-3`、`gemini-omni-1.2-flash`、`lyria-4`。

@@ -1,5 +1,16 @@
 # 维护日志
 
+## 2026-12-21（产品化）
+
+**摘要**：授权边界、错误/重试、用量与预算、生成参数、发布基础
+
+- 同意：根级改用 `askTimed`（`exec.callId` + 120s，pending 不外发）；自定义回答支持「同意」与模型简称；只有 `gemini_delegate` 获批启动的子代理可免二次确认。
+- 错误与可靠性：429/QUOTA_EXCEEDED、402、401/403、404、400、5xx、网络、取消、非 JSON 稳定 code；429 与安全 GET 有界指数退避；生成 POST 的 5xx 不自动重试。
+- 观测与预算：JSONL 用量账本（默认 `$DSH_HOME/gemini-api/usage.jsonl`）；`budget.enabled` 每日次数/估算美元/已知单次单价拦截；美元为估算非账单。
+- 生成参数：图像 `aspect_ratio`/`image_size`/`background`、视频 `aspect_ratio`/`resolution`/`duration`；图像迁移 Interactions API；真实 API 验证产物尺寸与时长。
+- 发布基础：README/DETAIL/SECURITY/CHANGELOG/兼容性说明、GitHub Actions 质量门；**决定暂不发布 npm**，渠道为 GitHub 源码 + NixKits 薄封装。
+- 单测 58 项全绿。
+
 ## 2026-12-21
 
 **摘要**：初始版本——多模态委派插件与内置技能

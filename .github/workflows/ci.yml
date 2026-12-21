@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Unit tests
+        run: node --test test/*.test.mjs
+      - name: Syntax check
+        run: |
+          for file in lib/*.js; do node --check "$file"; done
+      - name: Package contents
+        run: npm pack --dry-run
