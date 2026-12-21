@@ -297,7 +297,8 @@ test('usage ledger records ok and declined calls without secrets', async () => {
       usageLog: logPath,
       answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
     });
-    await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec());
+    const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec());
+    assert.match(output, /用量：输入 12，输出 3，合计 15 tokens/);
     const declinedEnv = setup({
       cwd: dir,
       fetchImpl: makeFetcher([]),
