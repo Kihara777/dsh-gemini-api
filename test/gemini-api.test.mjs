@@ -430,3 +430,59 @@ test('aborting during retry backoff stops further attempts', async () => {
   );
   assert.equal(calls, 1);
 });
+
+test('error taxonomy maps auth, not-found and bad-request', async () => {
+  const cases = [
+    [401, 'AUTH'],
+    [403, 'AUTH'],
+    [404, 'MODEL_NOT_FOUND'],
+    [400, 'BAD_REQUEST'],
+  ];
+  for (const [status, code] of cases) {
+    const client = createGeminiClient({
+      apiBase: 'https://gemini.test',
+      resolveApiKey: async () => 'k',
+      fetchImpl: makeFetcher([jsonResponse({ error: { message: 'x' } }, status)]),
+    });
+    await assert.rejects(
+      () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+      (error) => {
+        assert.equal(error.code, code);
+        assert.equal(error.status, status);
+        assert.equal(error.retryable, false);
+        return true;
+      },
+    );
+  }
+});
+
+test('non-JSON success maps to BAD_RESPONSE', async () => {
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl: makeFetcher([jsonResponse('not json', 200)]),
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+    (error) => {
+      assert.equal(error.code, 'BAD_RESPONSE');
+      return true;
+    },
+  );
+});
+
+test('Interactions quota_exceeded maps to QUOTA_EXCEEDED', async () => {
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl: makeFetcher([jsonResponse({ error: { code: 'quota_exceeded', message: 'quota' } }, 429)]),
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+    (error) => {
+      assert.equal(error.code, 'QUOTA_EXCEEDED');
+      assert.equal(error.retryable, true);
+      return true;
+    },
+  );
+});

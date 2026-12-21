@@ -320,3 +320,27 @@ test('usage ledger records ok and declined calls without secrets', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('usage ledger records failed calls with error code', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-usage-err-'));
+  try {
+    await writeFile(join(dir, 'note.txt'), 'hello');
+    const logPath = join(dir, 'usage.jsonl');
+    const env = setup({
+      cwd: dir,
+      usageLog: logPath,
+      fetchImpl: makeFetcher([jsonResponse({ error: { message: 'no credits' } }, 402)]),
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+    });
+    await assert.rejects(
+      () => env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec()),
+      /CREDITS_EXHAUSTED|402|no credits/,
+    );
+    const records = (await readFile(logPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(records.length, 1);
+    assert.equal(records[0].status, 'error');
+    assert.deepEqual(records[0].error, { code: 'CREDITS_EXHAUSTED', status: 402 });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
