@@ -97,21 +97,22 @@ test('large file uses the Files API and fileData part', async () => {
   }
 });
 
-test('generateImage saves inline image bytes to the output directory', async () => {
+test('generateImage uses Interactions API, passes image options and saves image bytes', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-gen-'));
   try {
     const png = Buffer.from('fake-png-bytes');
     const fetchImpl = makeFetcher([
       jsonResponse({
-        candidates: [{
-          content: {
-            parts: [
-              { text: '说明文字' },
-              { inlineData: { mimeType: 'image/png', data: png.toString('base64') } },
-            ],
-          },
-          finishReason: 'STOP',
+        id: 'interaction-image-1',
+        status: 'completed',
+        steps: [{
+          type: 'model_output',
+          content: [
+            { type: 'text', text: '说明文字' },
+            { type: 'image', mime_type: 'image/png', data: png.toString('base64') },
+          ],
         }],
+        usage: { total_tokens: 20, total_input_tokens: 5, total_output_tokens: 15 },
       }),
     ]);
     const client = createGeminiClient({
@@ -126,6 +127,9 @@ test('generateImage saves inline image bytes to the output directory', async () 
       maxInlineBytes: 1024,
       outputDir: dir,
       signal: new AbortController().signal,
+      aspectRatio: '16:9',
+      imageSize: '2K',
+      background: 'opaque',
     });
     assert.equal(result.files.length, 1);
     assert.equal(result.files[0].mimeType, 'image/png');
@@ -133,9 +137,18 @@ test('generateImage saves inline image bytes to the output directory', async () 
     assert.match(result.files[0].path, /image-.*-1\.png$/);
     assert.deepEqual(await readFile(result.files[0].path), png);
     assert.equal(result.text, '说明文字');
+    assert.equal(result.finishReason, 'completed');
+    assert.equal(result.usage.total_tokens, 20);
     const body = JSON.parse(fetchImpl.calls[0].options.body);
-    assert.deepEqual(body.generationConfig.responseModalities, ['TEXT', 'IMAGE']);
-    assert.equal(fetchImpl.calls[0].url, 'https://gemini.test/v1beta/models/gemini-nano-banana-3:generateContent');
+    assert.equal(body.model, 'gemini-nano-banana-3');
+    assert.deepEqual(body.input, [{ type: 'text', text: '画一只狐狸' }]);
+    assert.deepEqual(body.response_format, {
+      type: 'image',
+      aspect_ratio: '16:9',
+      image_size: '2K',
+      background: 'opaque',
+    });
+    assert.equal(fetchImpl.calls[0].url, 'https://gemini.test/v1beta/interactions');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

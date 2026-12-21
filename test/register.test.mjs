@@ -249,10 +249,13 @@ test('gemini_generate writes the generated image under the session cwd', async (
     const png = Buffer.from('fake-image');
     const fetchImpl = makeFetcher([
       jsonResponse({
-        candidates: [{
-          content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.toString('base64') } }] },
-          finishReason: 'STOP',
+        id: 'interaction-image-1',
+        status: 'completed',
+        steps: [{
+          type: 'model_output',
+          content: [{ type: 'image', mime_type: 'image/png', data: png.toString('base64') }],
         }],
+        usage: { total_tokens: 20, total_input_tokens: 5, total_output_tokens: 15 },
       }),
     ]);
     const env = setup({
@@ -262,6 +265,7 @@ test('gemini_generate writes the generated image under the session cwd', async (
     });
     const output = await env.tools.get('gemini_generate').execute({ kind: 'image', prompt: '画一只狐狸' }, exec());
     assert.match(output, /生成文件/);
+    assert.match(output, /用量：输入 5，输出 15，合计 20 tokens/);
     const line = output.split('\n').find((l) => l.startsWith('- '));
     const filePath = line.slice(2).split('（')[0];
     assert.ok(filePath.startsWith(join(dir, 'gemini-output')));
@@ -440,4 +444,97 @@ test('budget enabled without a usage ledger fails closed', async () => {
   const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [] }, exec());
   assert.match(output, /usageLog 被禁用/);
   assert.equal(env.asked.length, 0);
+});
+
+test('gemini_generate validates and passes image options', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-imgopts-'));
+  try {
+    const fetchImpl = makeFetcher([
+      jsonResponse({
+        id: 'i1',
+        status: 'completed',
+        steps: [{ type: 'model_output', content: [{ type: 'image', mime_type: 'image/jpeg', data: Buffer.from('jpeg').toString('base64') }] }],
+      }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['开始生成（gemini-nano-banana-3）'] }] },
+    });
+    const output = await env.tools.get('gemini_generate').execute({
+      kind: 'image',
+      prompt: 'x',
+      aspect_ratio: '16:9',
+      image_size: '2k',
+      background: 'transparent',
+    }, exec());
+    const body = JSON.parse(fetchImpl.calls[0].options.body);
+    assert.deepEqual(body.response_format, {
+      type: 'image',
+      aspect_ratio: '16:9',
+      image_size: '2K',
+      background: 'transparent',
+    });
+    assert.match(output, /aspectRatio=16:9/);
+    assert.match(output, /imageSize=2K/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('invalid generation options fail before asking or sending', async () => {
+  const env = setup({
+    fetchImpl: makeFetcher([]),
+    answer: () => { throw new Error('should not ask'); },
+  });
+  await assert.rejects(
+    () => env.tools.get('gemini_generate').execute({ kind: 'image', prompt: 'x', aspect_ratio: '99:1' }, exec()),
+    /aspect_ratio/,
+  );
+  await assert.rejects(
+    () => env.tools.get('gemini_generate').execute({ kind: 'video', prompt: 'x', duration: '2s' }, exec()),
+    /3–15/,
+  );
+  await assert.rejects(
+    () => env.tools.get('gemini_generate').execute({ kind: 'video', prompt: 'x', image_size: '2K' }, exec()),
+    /只用于图像/,
+  );
+  assert.equal(env.asked.length, 0);
+});
+
+test('gemini_generate passes normalized video options', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-vidopts-'));
+  try {
+    const video = Buffer.from('v');
+    const fetchImpl = makeFetcher([
+      jsonResponse({
+        id: 'v1',
+        status: 'completed',
+        steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', data: video.toString('base64') }] }],
+      }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['开始生成（gemini-omni-1.2-flash）'] }] },
+    });
+    const output = await env.tools.get('gemini_generate').execute({
+      kind: 'video',
+      prompt: 'x',
+      aspect_ratio: '9:16',
+      resolution: '1080p',
+      duration: '6',
+    }, exec());
+    const body = JSON.parse(fetchImpl.calls[0].options.body);
+    assert.deepEqual(body.response_format, {
+      type: 'video',
+      aspect_ratio: '9:16',
+      resolution: '1080p',
+      duration: '6s',
+    });
+    assert.match(output, /duration=6s/);
+    assert.match(output, /生成文件/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

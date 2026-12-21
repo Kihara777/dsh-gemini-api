@@ -72,7 +72,21 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 - **Gemini 4 聊天模型**（`gemini-4-neon/hydrogen/carbon`）接受 Text、Image、Video、Audio、Documents（PDF/Office/OpenDocument）输入，**输出只有 Text**；没有原生 text-to-3D/mesh 能力。
 - **DSH 的模型层只有 text/image 两种输入块**，所以音频/视频/PDF 等由本插件直连 Gemini 原生 API，而不是交给 DSH 的模型路由。
 - **3D 模型**请用 `gemini_delegate`：Gemini 4 没有原生 text-to-mesh API，子代理应写 Blender（本机 PATH 上有 `blender`）或 Three.js 脚本并导出 STL/GLB。Genie 4 生成的是不可导出的实时世界，不是网格。
-- **图像生成**用 `gemini-nano-banana-3`（Nano Banana 3，支持图像编辑）；**视频**用 `gemini-omni-1.2-flash`（Interactions API，带原生音频；Veo 3.1 预览模型已于 2026-10-22 在 Gemini API 关停）；**音乐**用 `lyria-4`（`generateContent`）。
+- **图像生成**用 `gemini-nano-banana-3`（Nano Banana 3，Interactions API，支持图像编辑）；**视频**用 `gemini-omni-1.2-flash`（Interactions API，带原生音频；Veo 3.1 预览模型已于 2026-10-22 在 Gemini API 关停）；**音乐**用 `lyria-4`（`generateContent`）。
+
+## 生成参数
+
+`gemini_generate` 的常用参数会先校验、再随请求透传；错配参数在提问与计费之前报错。产物元数据会写入返回文本与账本 `parameters`。
+
+| kind | 参数 | 可用值 |
+|---|---|---|
+| `image` | `aspect_ratio` | `1:1`、`3:2`、`2:3`、`3:4`、`4:3`、`1:4`、`4:1`、`4:5`、`5:4`、`1:8`、`8:1`、`9:16`、`16:9`、`21:9` |
+| `image` | `image_size` | `1K`、`2K`、`4K`（默认 `1K`） |
+| `image` | `background` | `opaque`、`transparent` |
+| `video` | `aspect_ratio` | `16:9`、`9:16` |
+| `video` | `resolution` | `720p`（默认）、`1080p` |
+| `video` | `duration` | `3`–`15` 整秒，写成 `"5s"` 或 `5`；默认视频模型 `gemini-omni-1.2-flash` 支持 3–15 秒 |
+| `music` | — | 风格/长度通过 prompt 描述；当前固定请求 WAV |
 
 ## 同意与隐私
 
