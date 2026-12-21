@@ -240,3 +240,193 @@ test('429 maps to RATE_LIMITED and never leaks the key', async () => {
     },
   );
 });
+
+test('429 is retried with backoff up to maxRetries', async () => {
+  const fetchImpl = makeFetcher([
+    jsonResponse({ error: { message: 'rate limited' } }, 429),
+    jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }),
+  ]);
+  const sleeps = [];
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl,
+    sleep: async (ms) => { sleeps.push(ms); },
+    retry: { maxRetries: 2, baseDelayMs: 10, maxDelayMs: 100 },
+  });
+  const result = await client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal });
+  assert.equal(result.text, 'ok');
+  assert.equal(fetchImpl.calls.length, 2);
+  assert.deepEqual(sleeps, [10]);
+});
+
+test('402 is not retried and maps to CREDITS_EXHAUSTED', async () => {
+  const fetchImpl = makeFetcher([jsonResponse({ error: { message: 'no credits' } }, 402)]);
+  let sleeps = 0;
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl,
+    sleep: async () => { sleeps += 1; },
+    retry: { maxRetries: 2, baseDelayMs: 10, maxDelayMs: 100 },
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+    (error) => {
+      assert.equal(error.code, 'CREDITS_EXHAUSTED');
+      assert.equal(error.status, 402);
+      assert.equal(error.retryable, false);
+      return true;
+    },
+  );
+  assert.equal(fetchImpl.calls.length, 1);
+  assert.equal(sleeps, 0);
+});
+
+test('a 5xx on generation is not retried and maps SERVER_ERROR', async () => {
+  const fetchImpl = makeFetcher([jsonResponse({ error: { message: 'boom' } }, 503)]);
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl,
+    retry: { maxRetries: 2, baseDelayMs: 10, maxDelayMs: 100 },
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+    (error) => {
+      assert.equal(error.code, 'SERVER_ERROR');
+      assert.equal(error.status, 503);
+      assert.equal(error.retryable, true);
+      return true;
+    },
+  );
+  assert.equal(fetchImpl.calls.length, 1);
+});
+
+test('a 5xx on a video poll GET is retried', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-poll-'));
+  try {
+    const video = Buffer.from('video-bytes');
+    const fetchImpl = makeFetcher([
+      jsonResponse({ id: 'op-1', status: 'in_progress', steps: [] }),
+      jsonResponse({ error: { message: 'temporary' } }, 500),
+      jsonResponse({
+        id: 'op-1',
+        status: 'completed',
+        steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', data: video.toString('base64') }] }],
+      }),
+    ]);
+    const sleeps = [];
+    const client = createGeminiClient({
+      apiBase: 'https://gemini.test',
+      resolveApiKey: async () => 'k',
+      fetchImpl,
+      sleep: async (ms) => { sleeps.push(ms); },
+      retry: { maxRetries: 1, baseDelayMs: 10, maxDelayMs: 100 },
+    });
+    const result = await client.generateVideo({
+      model: 'gemini-omni-1.2-flash',
+      prompt: 'x',
+      files: [],
+      maxInlineBytes: 10,
+      outputDir: dir,
+      signal: new AbortController().signal,
+    });
+    assert.equal(fetchImpl.calls.length, 3);
+    assert.equal(result.files[0].bytes, video.length);
+    assert.deepEqual(sleeps, [2000, 10]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('network failure maps to NETWORK_ERROR without retry', async () => {
+  let calls = 0;
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl: async () => { calls += 1; throw new TypeError('fetch failed'); },
+    retry: { maxRetries: 2, baseDelayMs: 10, maxDelayMs: 100 },
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+    (error) => {
+      assert.equal(error.code, 'NETWORK_ERROR');
+      assert.match(error.message, /fetch failed/);
+      return true;
+    },
+  );
+  assert.equal(calls, 1);
+});
+
+test('an already-aborted signal maps to ABORTED', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl: async (_url, options) => {
+      if (options.signal?.aborted) throw new DOMException('aborted', 'AbortError');
+      throw new Error('should not reach network');
+    },
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: controller.signal }),
+    (error) => {
+      assert.equal(error.code, 'ABORTED');
+      return true;
+    },
+  );
+});
+
+test('429 retries are bounded by maxRetries', async () => {
+  const fetchImpl = makeFetcher([
+    jsonResponse({ error: { message: 'rate limited' } }, 429),
+    jsonResponse({ error: { message: 'rate limited' } }, 429),
+  ]);
+  const sleeps = [];
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl,
+    sleep: async (ms) => { sleeps.push(ms); },
+    retry: { maxRetries: 1, baseDelayMs: 10, maxDelayMs: 100 },
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+    (error) => {
+      assert.equal(error.code, 'RATE_LIMITED');
+      assert.equal(error.retryable, true);
+      return true;
+    },
+  );
+  assert.equal(fetchImpl.calls.length, 2);
+  assert.deepEqual(sleeps, [10]);
+});
+
+test('aborting during retry backoff stops further attempts', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    return jsonResponse({ error: { message: 'rate limited' } }, 429);
+  };
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'k',
+    fetchImpl,
+    sleep: async () => {
+      controller.abort();
+      await new Promise(() => {});
+    },
+    retry: { maxRetries: 2, baseDelayMs: 10, maxDelayMs: 100 },
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: controller.signal }),
+    (error) => {
+      assert.equal(error.code, 'ABORTED');
+      return true;
+    },
+  );
+  assert.equal(calls, 1);
+});

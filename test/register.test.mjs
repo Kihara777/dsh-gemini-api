@@ -44,10 +44,10 @@ function makeContext({ answer, fetchImpl, activation } = {}) {
   return { ctx, tools, providers, asked, activations };
 }
 
-function setup({ answer, fetchImpl, activation, cwd, config = {} } = {}) {
+function setup({ answer, fetchImpl, activation, cwd, config = {}, usageLog = false } = {}) {
   const env = makeContext({ answer, fetchImpl, activation });
   env.ctx.cwd = cwd ?? '/tmp';
-  registerGeminiApi(env.ctx, resolveConfig({ apiBase: 'https://gemini.test', ...config }), {
+  registerGeminiApi(env.ctx, resolveConfig({ apiBase: 'https://gemini.test', usageLog, ...config }), {
     defineTool: (definition) => definition,
     credentialRef: (x) => x,
     fetchImpl,
@@ -278,4 +278,45 @@ test('gemini_generate rejects 3d and unknown kinds before asking', async () => {
     /3D 请用 gemini_delegate/,
   );
   assert.equal(env.asked.length, 0);
+});
+
+test('usage ledger records ok and declined calls without secrets', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-usage-'));
+  try {
+    await writeFile(join(dir, 'note.txt'), 'hello');
+    const logPath = join(dir, 'logs', 'usage.jsonl');
+    const fetchImpl = makeFetcher([
+      jsonResponse({
+        candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 3, totalTokenCount: 15 },
+      }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      usageLog: logPath,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+    });
+    await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec());
+    const declinedEnv = setup({
+      cwd: dir,
+      fetchImpl: makeFetcher([]),
+      usageLog: logPath,
+      answer: { answers: [{ id: 'gemini-consent', selected: [] }] },
+    });
+    await declinedEnv.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec());
+    const records = (await readFile(logPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(records.length, 2);
+    assert.equal(records[0].tool, 'gemini_analyze');
+    assert.equal(records[0].status, 'ok');
+    assert.equal(records[0].model, 'gemini-4-neon');
+    assert.equal(records[0].fileCount, 1);
+    assert.equal(records[0].usage.totalTokenCount, 15);
+    assert.equal(Number.isInteger(records[0].durationMs), true);
+    assert.equal(records[1].status, 'declined');
+    assert.equal(records[1].reason, 'skipped');
+    assert.equal(JSON.stringify(records).includes('hello'), false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -59,6 +59,8 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 | `maxInlineBytes` | 18 MiB | 小于此值的文件走 `inlineData`，更大走 Files API |
 | `outputDir` | `gemini-output` | 生成产物在会话 cwd 下的默认目录 |
 | `timeouts.analyze` / `generate` / `delegate` | 5 / 20 / 15 分钟 | 工具调用超时 |
+| `retry.maxRetries` / `baseDelayMs` / `maxDelayMs` | 2 / 1000 / 15000 | 429 与可安全重试请求的有界指数退避 |
+| `usageLog` | `$DSH_HOME/gemini-api/usage.jsonl` | 调用账本 JSONL；设为 `false` 可关闭 |
 
 模型选择指南：默认 `gemini-4-neon`（编码与 agentic 主力，快）；日常省钱用 `gemini-4-hydrogen`；最难的任务用 `gemini-4-carbon`。不要使用已弃用的 `gemini-4-argon` 或 `Pro/Flash/Flash-Lite Latest` 滚动别名。
 
@@ -71,15 +73,20 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 
 ## 同意与隐私
 
-- 主代理（root）调用任一工具时，工具内部通过 `ctx.userQuestions.ask` 弹出确认问题：列出将发送给 Google AI Studio 的文件、模型选项与「不调用 Gemini」。跳过、选择不调用或无法识别的回答都会被当作拒绝，**不会发送任何文件**。
+- 主代理（root）调用任一工具时，工具通过 `ctx.userQuestions.askTimed(..., exec.callId, 120s)` 弹出确认问题：列出将发送给 Google AI Studio 的文件、模型选项与「不调用 Gemini」。跳过、选择不调用或无法识别的回答都会被当作拒绝；**120 秒无人回答记为 pending，不调用、不发送文件**。自定义回答里写「同意」或点名模型也被接受。
 - 子代理调用 `gemini_analyze` / `gemini_generate` 时不再重复弹窗：`gemini_delegate` 已在父级取得用户同意。**只有经 `gemini_delegate` 获批启动的子代理**能免确认调用；普通子代理直接调用会被拒绝。子代理不能再委派 Gemini 子代理。
 - 文件会离开本机发送到 Google，并可能产生费用；只发送完成任务所必需的文件。
 
 ## 错误与限流
 
-- 429 → `RATE_LIMITED`；402（预付余额耗尽）→ `CREDITS_EXHAUSTED`；401/403 → `AUTH`；缺凭据 → `MISSING_CREDENTIAL`。
-- 工具把错误如实返回给模型，不会静默换成别的模型或默默重试。
+- 状态映射：429 → `RATE_LIMITED`（Interactions 的 `quota_exceeded` 映射为 `QUOTA_EXCEEDED`）；402（预付余额耗尽）→ `CREDITS_EXHAUSTED`；401/403 → `AUTH`；404 → `MODEL_NOT_FOUND`；400 → `BAD_REQUEST`；5xx → `SERVER_ERROR`；网络失败 → `NETWORK_ERROR`；取消 → `ABORTED`；成功但非 JSON → `BAD_RESPONSE`；缺凭据 → `MISSING_CREDENTIAL`。
+- 429 与可安全重试的 GET/上传开始请求按 `retry` 做有界指数退避；`generateContent` 与 Interactions 的生成 POST 遇到 5xx 不自动重试（避免重复计费）；402 与其它 4xx 不重试。
+- 工具把错误如实返回给模型，不会静默换成别的模型。`GeminiApiError` 带 `code`、`status`、`retryable`。
 - 视频生成等长任务有独立超时；`gemini_delegate` 等待子代理结算后释放它，非 `completed` 的停止原因会写进返回文本。
+
+## 用量账本
+
+每次调用（成功、拒绝、失败）追写一行 JSON 到 `usageLog`：时间、工具、模型、kind、文件数量与字节数、耗时、状态、tokens（若返回）、产物路径、错误码/状态码。不写文件内容、提示词或密钥。写入失败不会中断已发生的调用，但会在日志里留 warning。
 
 ## 开发
 

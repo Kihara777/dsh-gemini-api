@@ -35,3 +35,16 @@ test('apiBase is trimmed and invalid numbers fall back', () => {
   assert.equal(cfg.maxInlineBytes, 18 * 1024 * 1024);
   assert.equal(cfg.timeouts.analyze, 300_000);
 });
+
+test('retry and usageLog defaults and overrides', () => {
+  const cfg = resolveConfig();
+  assert.deepEqual(cfg.retry, { maxRetries: 2, baseDelayMs: 1000, maxDelayMs: 15000 });
+  assert.match(cfg.usageLog, /gemini-api[\\/]usage\.jsonl$/);
+  assert.equal(resolveConfig({ usageLog: false }).usageLog, null);
+  const custom = resolveConfig({
+    retry: { maxRetries: 0, baseDelayMs: 5, maxDelayMs: 50 },
+    usageLog: '/tmp/u.jsonl',
+  });
+  assert.deepEqual(custom.retry, { maxRetries: 0, baseDelayMs: 5, maxDelayMs: 50 });
+  assert.equal(custom.usageLog, '/tmp/u.jsonl');
+});
