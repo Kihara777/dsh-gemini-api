@@ -115,6 +115,21 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 
 `budget.enabled: true` 时，每次调用前读取账本（UTC 日界）检查：今日调用数、今日估算花费、已知单次单价是否超限；超限直接返回提示，不向用户提问、不发送文件、不调用 API。生成的 `estimatedCostUsd` 是**估算，不是账单**；`inputPerMillionUsd` / `outputPerMillionUsd` 按返回的 tokens 事后计入，`perRequestUsd` 可按单次预检。内置单价只覆盖 Gemini 4 三档与 `lyria-4`，图像/视频模型请按你的账单在 `budget.pricing` 中配置；未知单价记为 `null` 且不会凭估算拦截。开启预算但 `usageLog: false` 会 fail-closed（所有调用被拦截并提示原因）。
 
+## 故障排查
+
+| 现象 | 先看什么 |
+|---|---|
+| `MISSING_CREDENTIAL` / `AUTH` | DSH 凭据里是否有 `GOOGLE_API_KEY`（或 `apiKeyEnv` 指定的名字）；不要把密钥贴到 issue/日志 |
+| `RATE_LIMITED` / `QUOTA_EXCEEDED` | 429 已按 `retry` 有界重试；仍失败时降低频率或检查配额 |
+| `CREDITS_EXHAUSTED` | 402 是预付余额不足，不重试；充值后再试 |
+| 同意卡没出现 / 120 秒后 pending | 发起调用时 Web UI 必须在线；pending 未调用、未外发，可重新发起 |
+| `子代理不能再委派` / 普通子代理被拒绝 | 正常边界：只有 `gemini_delegate` 启动的子代理可免二次确认；3D 也走 `gemini_delegate` |
+| 工具不在会话里 | 检查 profile/preset 的 `cordis.patch.yml` 是否包含 `gemini-api`，重启 dsh；NixKits 路线确认 `config.enabled` 与 lampkeeper overlay |
+| 大文件失败 | 超过 `maxInlineBytes` 会走 Files API；确认网络允许上传与轮询，查看错误码（`UPLOAD_TIMEOUT`/`BAD_RESPONSE`） |
+| 图像/视频参数 400 | 参数在提问前已校验；仍 400 时核对 `docs/COMPATIBILITY.md` 的模型与枚举值 |
+| 预算拦截 | 查看 `usageLog` 当日记录与 `budget` 配置；预算开启但 `usageLog: false` 会 fail-closed |
+| 子代理模型不可用 | 检查 DSH `llm-pi-ai` 的 google 提供方与 `GOOGLE_API_KEY`；不要静默改用别的模型 |
+
 ## 开发
 
 纯 ESM JavaScript，无运行时 npm 依赖（peer 包由宿主 DSH 树解析）。测试用 Node 内置测试运行器：
