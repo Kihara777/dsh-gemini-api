@@ -46,3 +46,33 @@ test('answer item is located by id, not just order', () => {
   assert.equal(verdict.decision, 'accept');
   assert.equal(verdict.value, 'gemini-4-neon');
 });
+
+test('custom text naming a model or a plain yes is accepted', () => {
+  assert.deepEqual(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '同意' }] }, CHOICES),
+    { decision: 'accept', value: 'gemini-4-neon', label: 'Gemini 4 Neon', custom: '同意', defaulted: true },
+  );
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '用 Hydrogen' }] }, CHOICES).value,
+    'gemini-4-hydrogen',
+  );
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '用 gemini-4-neon 吧' }] }, CHOICES).value,
+    'gemini-4-neon',
+  );
+});
+
+test('custom negative answers decline and unknown custom text stays refused', () => {
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '跳过' }] }, CHOICES).reason,
+    'declined',
+  );
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '不调用 Gemini' }] }, CHOICES).reason,
+    'declined',
+  );
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '随便看看' }] }, CHOICES).reason,
+    'unrecognized-answer',
+  );
+});
