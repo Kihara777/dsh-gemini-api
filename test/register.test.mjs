@@ -1,0 +1,218 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { resolveConfig } from '../lib/config.js';
+import { registerGeminiApi } from '../lib/register.js';
+import { jsonResponse, makeFetcher, fakeAgent } from './helpers.mjs';
+
+function makeContext({ answer, fetchImpl, activation } = {}) {
+  const tools = new Map();
+  const providers = [];
+  const asked = [];
+  const activations = [];
+  const ctx = {
+    tools: { register(tool) { tools.set(tool.name, tool); return () => {}; } },
+    skills: { registerProvider(fn) { providers.push(fn); return () => {}; } },
+    userQuestions: {
+      async ask(request) {
+        asked.push(request);
+        if (typeof answer === 'function') return answer(request);
+        if (answer !== undefined) return answer;
+        return { answers: [] };
+      },
+    },
+    credentials: {
+      async resolve(ref) { return { value: `key-for-${ref}`, source: 'test' }; },
+    },
+    workingDirectory: { async ensure() { return ctx.cwd; } },
+    subagents: {
+      async startActivation(request) {
+        activations.push(request);
+        if (activation) return activation;
+        return {
+          childId: 'child-1',
+          name: 'gemini-child',
+          result: Promise.resolve({ output: [{ type: 'text', text: '子代理结果' }], stopReason: 'completed' }),
+          dispose: async () => {},
+        };
+      },
+    },
+    cwd: '/tmp',
+  };
+  return { ctx, tools, providers, asked, activations };
+}
+
+function setup({ answer, fetchImpl, activation, cwd, config = {} } = {}) {
+  const env = makeContext({ answer, fetchImpl, activation });
+  env.ctx.cwd = cwd ?? '/tmp';
+  registerGeminiApi(env.ctx, resolveConfig({ apiBase: 'https://gemini.test', ...config }), {
+    defineTool: (definition) => definition,
+    credentialRef: (x) => x,
+    fetchImpl,
+    sleep: async () => {},
+    skillProvider: { name: 'gemini-multimodal' },
+  });
+  return env;
+}
+
+function exec(agent = fakeAgent()) {
+  return { agent, signal: new AbortController().signal };
+}
+
+test('plugin registers the three tools and the skill provider only when enabled', () => {
+  const env = setup();
+  assert.deepEqual([...env.tools.keys()].sort(), ['gemini_analyze', 'gemini_delegate', 'gemini_generate']);
+  assert.equal(env.providers.length, 1);
+  const provider = env.providers[0]();
+  assert.equal(provider.name, 'gemini-multimodal');
+
+  const disabled = setup({ config: { enabled: false } });
+  assert.equal(disabled.tools.size, 0);
+  assert.equal(disabled.providers.length, 0);
+});
+
+test('analyze asks for consent and sends files only after approval', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'note.txt'), 'hello');
+    const fetchImpl = makeFetcher([
+      jsonResponse({ candidates: [{ content: { parts: [{ text: '模型回答' }] }, finishReason: 'STOP' }] }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Hydrogen'] }] },
+    });
+    const tool = env.tools.get('gemini_analyze');
+    const output = await tool.execute({ prompt: '读一下', files: [{ path: 'note.txt' }] }, exec());
+    assert.match(output, /Gemini gemini-4-hydrogen 的分析结果/);
+    assert.match(output, /模型回答/);
+    assert.equal(env.asked.length, 1);
+    assert.match(env.asked[0].questions[0].question, /note\.txt/);
+    assert.deepEqual(env.asked[0].questions[0].options.map((o) => o.label), ['Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Gemini 4 Carbon', '不调用 Gemini']);
+    const body = JSON.parse(fetchImpl.calls[0].options.body);
+    assert.equal(body.contents[0].parts[0].text, '读一下');
+    assert.equal(fetchImpl.calls[0].options.headers['x-goog-api-key'], 'key-for-GOOGLE_API_KEY');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('declined consent sends nothing', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'note.txt'), 'hello');
+    const fetchImpl = makeFetcher([]);
+    const env = setup({ cwd: dir, fetchImpl, answer: { answers: [{ id: 'gemini-consent', selected: [] }] } });
+    const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec());
+    assert.match(output, /用户没有同意/);
+    assert.equal(fetchImpl.calls.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('subagent calls skip userQuestions', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'note.txt'), 'hello');
+    const fetchImpl = makeFetcher([
+      jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }),
+    ]);
+    const env = setup({ cwd: dir, fetchImpl, answer: () => { throw new Error('should not ask'); } });
+    const agent = fakeAgent({ session: { header: { origin: 'subagent' } } });
+    const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec(agent));
+    assert.match(output, /ok/);
+    assert.equal(env.asked.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('delegate asks, spawns a google/gemini-4-neon child, waits and disposes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'shot.png'), 'not-really-a-png');
+    let disposed = false;
+    const activation = {
+      childId: 'child-1',
+      name: 'gemini-child',
+      result: Promise.resolve({ output: [{ type: 'text', text: '子代理结果' }], stopReason: 'completed' }),
+      dispose: async () => { disposed = true; },
+    };
+    const env = setup({
+      cwd: dir,
+      fetchImpl: makeFetcher([]),
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+      activation,
+    });
+    const agent = fakeAgent();
+    const output = await env.tools.get('gemini_delegate').execute({
+      task: '看截图并修复布局',
+      files: [{ path: 'shot.png' }],
+    }, exec(agent));
+    assert.match(output, /子代理结果/);
+    assert.equal(env.asked.length, 1);
+    assert.equal(env.activations.length, 1);
+    const req = env.activations[0];
+    assert.equal(req.provider, 'spawn');
+    assert.equal(req.delivery, 'caller');
+    assert.equal(req.parent, agent);
+    assert.equal(req.cwd, dir);
+    assert.deepEqual(req.agentOptions, { provider: 'google', model: 'gemini-4-neon', reasoningEffort: 'high' });
+    assert.match(req.prompt[0].text, /看截图并修复布局/);
+    assert.match(req.prompt[0].text, /shot\.png/);
+    assert.equal(disposed, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('delegate refuses to nest from a subagent', async () => {
+  const env = setup({ fetchImpl: makeFetcher([]) });
+  const agent = fakeAgent({ session: { header: { delegationDepth: 1 } } });
+  await assert.rejects(
+    () => env.tools.get('gemini_delegate').execute({ task: 'x' }, exec(agent)),
+    /子代理不能再委派/,
+  );
+  assert.equal(env.activations.length, 0);
+});
+
+test('gemini_generate writes the generated image under the session cwd', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    const png = Buffer.from('fake-image');
+    const fetchImpl = makeFetcher([
+      jsonResponse({
+        candidates: [{
+          content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.toString('base64') } }] },
+          finishReason: 'STOP',
+        }],
+      }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['开始生成（gemini-nano-banana-3）'] }] },
+    });
+    const output = await env.tools.get('gemini_generate').execute({ kind: 'image', prompt: '画一只狐狸' }, exec());
+    assert.match(output, /生成文件/);
+    const line = output.split('\n').find((l) => l.startsWith('- '));
+    const filePath = line.slice(2).split('（')[0];
+    assert.ok(filePath.startsWith(join(dir, 'gemini-output')));
+    assert.deepEqual(await readFile(filePath), png);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('gemini_generate rejects 3d and unknown kinds before asking', async () => {
+  const env = setup({ fetchImpl: makeFetcher([]) });
+  await assert.rejects(
+    () => env.tools.get('gemini_generate').execute({ kind: '3d', prompt: 'x' }, exec()),
+    /3D 请用 gemini_delegate/,
+  );
+  assert.equal(env.asked.length, 0);
+});

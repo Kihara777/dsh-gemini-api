@@ -1,0 +1,9 @@
+# dsh-gemini-api bundle patch — applied as a profile layer when installed with
+# `dsh plugin add`. The NixKits declarative route writes its own row instead;
+# use one route or the other, not both.
+#
+# `name` must be a RELATIVE path: the bundler anchors a name starting with `./`
+# beside this patch file and hands the loader an absolute `file://` URL.
+- insert:
+    - id: gemini-api
+      name: './lib/index.js'

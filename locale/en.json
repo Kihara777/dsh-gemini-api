@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Gemini API",
+    "description": "Delegate multimodal tasks to Google Gemini / AI Studio with user approval: file analysis, image/video/music generation, and a Gemini 4 subagent.",
+    "detail": "docs/DETAIL.md"
+  }
+}

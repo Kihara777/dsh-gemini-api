@@ -1,0 +1,37 @@
+{
+  "name": "@kihara777/dsh-gemini-api",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness plugin: delegate multimodal tasks to Google Gemini / AI Studio models (Gemini 4, Nano Banana, Veo, Lyria) with user approval — direct API tools plus a Gemini subagent delegation tool.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib/",
+    "skills/",
+    "locale/",
+    "docs/",
+    "cordis.patch.yml",
+    "README.md",
+    "SECURITY.md",
+    "MAINTENANCE.md",
+    "LICENSE",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

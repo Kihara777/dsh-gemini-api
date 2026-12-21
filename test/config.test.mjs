@@ -1,0 +1,37 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveConfig, modelLabel } from '../lib/config.js';
+
+test('defaults are usable', () => {
+  const cfg = resolveConfig();
+  assert.equal(cfg.enabled, true);
+  assert.equal(cfg.provider, 'google');
+  assert.equal(cfg.apiKeyEnv, 'GOOGLE_API_KEY');
+  assert.equal(cfg.defaultModel, 'gemini-4-neon');
+  assert.deepEqual(cfg.allowedModels, ['gemini-4-neon', 'gemini-4-hydrogen', 'gemini-4-carbon']);
+  assert.equal(cfg.models.image, 'gemini-nano-banana-3');
+  assert.equal(cfg.maxInlineBytes, 18 * 1024 * 1024);
+  assert.equal(cfg.outputDir, 'gemini-output');
+});
+
+test('enabled: false is preserved', () => {
+  assert.equal(resolveConfig({ enabled: false }).enabled, false);
+  assert.equal(resolveConfig({ enabled: true }).enabled, true);
+});
+
+test('allowedModels is sanitized and keeps the default', () => {
+  const cfg = resolveConfig({ allowedModels: ['gemini-4-hydrogen', ' ', 'gemini-4-hydrogen'], defaultModel: 'gemini-4-neon' });
+  assert.deepEqual(cfg.allowedModels, ['gemini-4-neon', 'gemini-4-hydrogen']);
+});
+
+test('unknown model ids keep themselves as labels', () => {
+  assert.equal(modelLabel('gemini-4-neon'), 'Gemini 4 Neon');
+  assert.equal(modelLabel('some-new-model'), 'some-new-model');
+});
+
+test('apiBase is trimmed and invalid numbers fall back', () => {
+  const cfg = resolveConfig({ apiBase: 'https://example.test///', maxInlineBytes: -1, timeouts: { analyze: 0 } });
+  assert.equal(cfg.apiBase, 'https://example.test');
+  assert.equal(cfg.maxInlineBytes, 18 * 1024 * 1024);
+  assert.equal(cfg.timeouts.analyze, 300_000);
+});

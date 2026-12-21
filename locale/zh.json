@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Gemini API 多模态委派",
+    "description": "经用户同意后把多模态任务交给 Google Gemini / AI Studio：文件理解、图像/视频/音乐生成，以及 Gemini 4 子代理。",
+    "detail": "docs/DETAIL.md"
+  }
+}

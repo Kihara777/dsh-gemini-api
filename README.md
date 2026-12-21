@@ -1,0 +1,94 @@
+# dsh-gemini-api
+
+DeepSeek Harness（DSH）的多模态委派插件：当 DeepSeek 在多模态任务（截图/图片、音频、视频、PDF/文档、3D 模型等）上不够可靠时，把任务交给 Google Gemini / AI Studio 处理，并在用户同意后调用。
+
+插件提供三个工具与一份内置技能：
+
+| 工具 | 作用 | 路径 |
+|---|---|---|
+| `gemini_analyze` | 理解文本 + 图片/音频/视频/PDF/文档 | 插件直连 Gemini 原生 API（默认 `gemini-4-neon`） |
+| `gemini_generate` | 生成图像 / 视频 / 音乐 | 直连 Google AI Studio 生成模型（`Nano Banana 3` / `gemini-omni-1.2-flash` / `lyria-4`），产物保存到工作区 |
+| `gemini_delegate` | 多步多模态任务、3D 模型（Blender 脚本） | 先向用户请求同意，再启动 DSH 子代理（`google/gemini-4-neon`，high），等待最终结果 |
+
+内置技能 `gemini-multimodal` 指导主代理何时触发、如何选择工具、确认与隐私、结果评估（不得盲信 Gemini 的观察）。
+
+## 安装
+
+### 从 GitHub 源码安装
+
+```bash
+dsh plugin --profile web add github:Kihara777/dsh-gemini-api
+```
+
+卸载：`dsh plugin --profile web remove @kihara777/dsh-gemini-api`。
+
+### 声明式安装（NixOS / NixKits）
+
+```nix
+{
+  nixkits.dsh.plugins.packages = [{
+    package = pkgs.dsh-gemini-api;
+    id = "gemini-api";
+    name = "@kihara777/dsh-gemini-api";
+  }];
+}
+```
+
+本机掌灯模式使用**预设级挂载**：NixKits 注入包（profile 行设 `config = { enabled = false; }`），Kitsunome 的 `presets/lampkeeper/overlay.yml` 再以 `config = { enabled = true; }` 挂进掌灯预设，工具与技能只在掌灯会话出现。
+
+## 凭据
+
+插件从 DSH 凭据存储解析 `GOOGLE_API_KEY`（可通过 `apiKeyEnv` 改名）。密钥不会写进配置，也不会出现在错误消息里。
+
+所需的 Gemini 模型路由由 DSH 的 `llm-pi-ai` 提供方提供（`provider` 默认 `google`），子代理使用的正是这条路由。
+
+## 配置
+
+插件行可以带 `config`：
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `enabled` | `true` | `false` 时插件不注册工具/技能（用于 profile 注入行的关闭开关） |
+| `provider` | `google` | DSH `llm-pi-ai` 的子代理提供方 id |
+| `apiKeyEnv` | `GOOGLE_API_KEY` | 凭据引用名 |
+| `apiBase` | `https://generativelanguage.googleapis.com` | Gemini API 根地址 |
+| `defaultModel` | `gemini-4-neon` | `gemini_delegate` / 默认分析的模型 |
+| `allowedModels` | `gemini-4-neon`、`gemini-4-hydrogen`、`gemini-4-carbon` | 提问时提供的模型选项 |
+| `models.analyze` / `models.delegate` | `gemini-4-neon` | 直接分析与子代理的模型 |
+| `models.image` / `models.video` / `models.music` | `gemini-nano-banana-3` / `gemini-omni-1.2-flash` / `lyria-4` | 生成模型 |
+| `maxInlineBytes` | 18 MiB | 小于此值的文件走 `inlineData`，更大走 Files API |
+| `outputDir` | `gemini-output` | 生成产物在会话 cwd 下的默认目录 |
+| `timeouts.analyze` / `generate` / `delegate` | 5 / 20 / 15 分钟 | 工具调用超时 |
+
+模型选择指南：默认 `gemini-4-neon`（编码与 agentic 主力，快）；日常省钱用 `gemini-4-hydrogen`；最难的任务用 `gemini-4-carbon`。不要使用已弃用的 `gemini-4-argon` 或 `Pro/Flash/Flash-Lite Latest` 滚动别名。
+
+## 多模态边界（很重要）
+
+- **Gemini 4 聊天模型**（`gemini-4-neon/hydrogen/carbon`）接受 Text、Image、Video、Audio、Documents（PDF/Office/OpenDocument）输入，**输出只有 Text**；没有原生 text-to-3D/mesh 能力。
+- **DSH 的模型层只有 text/image 两种输入块**，所以音频/视频/PDF 等由本插件直连 Gemini 原生 API，而不是交给 DSH 的模型路由。
+- **3D 模型**请用 `gemini_delegate`：Gemini 4 没有原生 text-to-mesh API，子代理应写 Blender（本机 PATH 上有 `blender`）或 Three.js 脚本并导出 STL/GLB。Genie 4 生成的是不可导出的实时世界，不是网格。
+- **图像生成**用 `gemini-nano-banana-3`（Nano Banana 3，支持图像编辑）；**视频**用 `gemini-omni-1.2-flash`（Interactions API，带原生音频；Veo 3.1 预览模型已于 2026-10-22 在 Gemini API 关停）；**音乐**用 `lyria-4`（`generateContent`）。
+
+## 同意与隐私
+
+- 主代理（root）调用任一工具时，工具内部通过 `ctx.userQuestions.ask` 弹出确认问题：列出将发送给 Google AI Studio 的文件、模型选项与「不调用 Gemini」。跳过、选择不调用或无法识别的回答都会被当作拒绝，**不会发送任何文件**。
+- 子代理调用 `gemini_analyze` / `gemini_generate` 时不再重复弹窗：`gemini_delegate` 已在父级取得用户同意。子代理不能再委派 Gemini 子代理。
+- 文件会离开本机发送到 Google，并可能产生费用；只发送完成任务所必需的文件。
+
+## 错误与限流
+
+- 429 → `RATE_LIMITED`；402（预付余额耗尽）→ `CREDITS_EXHAUSTED`；401/403 → `AUTH`；缺凭据 → `MISSING_CREDENTIAL`。
+- 工具把错误如实返回给模型，不会静默换成别的模型或默默重试。
+- 视频生成等长任务有独立超时；`gemini_delegate` 等待子代理结算后释放它，非 `completed` 的停止原因会写进返回文本。
+
+## 开发
+
+纯 ESM JavaScript，无运行时 npm 依赖（peer 包由宿主 DSH 树解析）。测试用 Node 内置测试运行器：
+
+```bash
+node --test test/*.test.mjs
+```
+
+## 许可
+
+MIT。维护日志与安全说明见 `MAINTENANCE.md` / `SECURITY.md`（随版本更新）。
