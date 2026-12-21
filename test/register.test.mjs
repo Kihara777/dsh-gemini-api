@@ -100,6 +100,24 @@ test('analyze asks for consent and sends files only after approval', async () =>
   }
 });
 
+test('timed consent pending is not treated as refusal and sends nothing', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'note.txt'), 'hello');
+    const fetchImpl = makeFetcher([]);
+    const env = setup({ cwd: dir, fetchImpl, answer: () => { throw new Error('ask should not run'); } });
+    env.ctx.userQuestions.askTimed = async () => ({ pending: true, callId: 'call-1' });
+    const output = await env.tools.get('gemini_analyze').execute(
+      { prompt: 'x', files: [{ path: 'note.txt' }] },
+      { agent: fakeAgent(), signal: new AbortController().signal, callId: 'call-1' },
+    );
+    assert.match(output, /等待用户选择超时/);
+    assert.equal(fetchImpl.calls.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('declined consent sends nothing', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
   try {
