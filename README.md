@@ -72,7 +72,7 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 ## 同意与隐私
 
 - 主代理（root）调用任一工具时，工具内部通过 `ctx.userQuestions.ask` 弹出确认问题：列出将发送给 Google AI Studio 的文件、模型选项与「不调用 Gemini」。跳过、选择不调用或无法识别的回答都会被当作拒绝，**不会发送任何文件**。
-- 子代理调用 `gemini_analyze` / `gemini_generate` 时不再重复弹窗：`gemini_delegate` 已在父级取得用户同意。子代理不能再委派 Gemini 子代理。
+- 子代理调用 `gemini_analyze` / `gemini_generate` 时不再重复弹窗：`gemini_delegate` 已在父级取得用户同意。**只有经 `gemini_delegate` 获批启动的子代理**能免确认调用；普通子代理直接调用会被拒绝。子代理不能再委派 Gemini 子代理。
 - 文件会离开本机发送到 Google，并可能产生费用；只发送完成任务所必需的文件。
 
 ## 错误与限流

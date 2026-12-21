@@ -32,7 +32,7 @@ function makeContext({ answer, fetchImpl, activation } = {}) {
         activations.push(request);
         if (activation) return activation;
         return {
-          childId: 'child-1',
+          childId: request.childId ?? 'child-1',
           name: 'gemini-child',
           result: Promise.resolve({ output: [{ type: 'text', text: '子代理结果' }], stopReason: 'completed' }),
           dispose: async () => {},
@@ -132,18 +132,62 @@ test('declined consent sends nothing', async () => {
   }
 });
 
-test('subagent calls skip userQuestions', async () => {
+test('unapproved subagent is refused without asking or sending', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'note.txt'), 'hello');
+    const fetchImpl = makeFetcher([]);
+    const env = setup({ cwd: dir, fetchImpl, answer: () => { throw new Error('should not ask'); } });
+    const agent = fakeAgent({ session: { header: { origin: 'subagent' } } });
+    const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec(agent));
+    assert.match(output, /不是经用户同意的 gemini_delegate/);
+    assert.equal(env.asked.length, 0);
+    assert.equal(fetchImpl.calls.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a child approved by gemini_delegate may call analyze without asking', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
   try {
     await writeFile(join(dir, 'note.txt'), 'hello');
     const fetchImpl = makeFetcher([
       jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }),
     ]);
-    const env = setup({ cwd: dir, fetchImpl, answer: () => { throw new Error('should not ask'); } });
-    const agent = fakeAgent({ session: { header: { origin: 'subagent' } } });
-    const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', files: [{ path: 'note.txt' }] }, exec(agent));
-    assert.match(output, /ok/);
-    assert.equal(env.asked.length, 0);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+    });
+    let childId;
+    let childOutcome;
+    env.ctx.subagents.startActivation = async (request) => {
+      childId = request.childId;
+      const childAgent = { id: request.childId, session: { header: { origin: 'subagent', delegationDepth: 1 } } };
+      childOutcome = await env.tools.get('gemini_analyze').execute(
+        { prompt: 'child', files: [{ path: 'note.txt' }] },
+        { agent: childAgent, signal: new AbortController().signal },
+      );
+      return {
+        childId: request.childId,
+        name: 'gemini-child',
+        result: Promise.resolve({ output: [{ type: 'text', text: '子代理结果' }], stopReason: 'completed' }),
+        dispose: async () => {},
+      };
+    };
+    const output = await env.tools.get('gemini_delegate').execute({ task: 't', files: [] }, exec(fakeAgent()));
+    assert.match(childOutcome, /Gemini gemini-4-neon 的分析结果/);
+    assert.match(output, /子代理结果/);
+    assert.equal(env.asked.length, 1);
+    assert.equal(fetchImpl.calls.length, 1);
+    assert.match(childId, /^[0-9a-f-]{36}$/);
+    const again = await env.tools.get('gemini_analyze').execute(
+      { prompt: 'x', files: [{ path: 'note.txt' }] },
+      exec({ id: childId, session: { header: { origin: 'subagent', delegationDepth: 1 } } }),
+    );
+    assert.match(again, /不是经用户同意的 gemini_delegate/);
+    assert.equal(fetchImpl.calls.length, 1);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -180,6 +224,7 @@ test('delegate asks, spawns a google/gemini-4-neon child, waits and disposes', a
     assert.equal(req.parent, agent);
     assert.equal(req.cwd, dir);
     assert.deepEqual(req.agentOptions, { provider: 'google', model: 'gemini-4-neon', reasoningEffort: 'high' });
+    assert.match(req.childId, /^[0-9a-f-]{36}$/);
     assert.match(req.prompt[0].text, /看截图并修复布局/);
     assert.match(req.prompt[0].text, /shot\.png/);
     assert.equal(disposed, true);
