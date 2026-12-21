@@ -322,6 +322,7 @@ test('usage ledger records ok and declined calls without secrets', async () => {
     assert.equal(records[1].status, 'declined');
     assert.equal(records[1].reason, 'skipped');
     assert.equal(JSON.stringify(records).includes('hello'), false);
+    assert.equal(JSON.stringify(records).includes('key-for-'), false);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

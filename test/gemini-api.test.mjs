@@ -499,3 +499,51 @@ test('Interactions quota_exceeded maps to QUOTA_EXCEEDED', async () => {
     },
   );
 });
+
+test('api key is resolved per request so rotation takes effect without restart', async () => {
+  let current = 'key-1';
+  const seen = [];
+  const fetchImpl = async (_url, options) => {
+    seen.push(options.headers['x-goog-api-key']);
+    return jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] });
+  };
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => current,
+    fetchImpl,
+  });
+  await client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal });
+  current = 'key-2';
+  await client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal });
+  assert.deepEqual(seen, ['key-1', 'key-2']);
+});
+
+test('missing credential and auth errors never include the key', async () => {
+  let calls = 0;
+  const missing = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => '',
+    fetchImpl: async () => { calls += 1; throw new Error('should not fetch'); },
+  });
+  await assert.rejects(
+    () => missing.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+    (error) => {
+      assert.equal(error.code, 'MISSING_CREDENTIAL');
+      return true;
+    },
+  );
+  assert.equal(calls, 0);
+  const client = createGeminiClient({
+    apiBase: 'https://gemini.test',
+    resolveApiKey: async () => 'super-secret-key',
+    fetchImpl: makeFetcher([jsonResponse({ error: { message: 'bad key super-secret-key' } }, 401)]),
+  });
+  await assert.rejects(
+    () => client.analyze({ model: 'm', prompt: 'x', files: [], maxInlineBytes: 10, signal: new AbortController().signal }),
+    (error) => {
+      assert.equal(error.code, 'AUTH');
+      assert.equal(error.message.includes('super-secret-key'), false);
+      return true;
+    },
+  );
+});
