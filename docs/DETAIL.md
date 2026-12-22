@@ -21,7 +21,7 @@
 - 鉴权：`x-goog-api-key` 请求头；密钥只从 `resolveCredentialRef` 解析，不写日志。
 - 错误码：`RATE_LIMITED` / `QUOTA_EXCEEDED`（429）、`CREDITS_EXHAUSTED`（402）、`AUTH`（401/403）、`MODEL_NOT_FOUND`（404）、`BAD_REQUEST`（400）、`SERVER_ERROR`（5xx）、`NETWORK_ERROR`、`ABORTED`、`BAD_RESPONSE`、`MISSING_CREDENTIAL`、`NO_IMAGE`/`NO_VIDEO`/`NO_AUDIO`。
 - 重试：`retry.maxRetries` / `baseDelayMs` / `maxDelayMs`（默认 2 / 1000 / 15000，指数退避）。429 与安全 GET/上传开始请求重试；`generateContent` 与 Interactions 生成 POST 的 5xx 不重试，避免重复计费。
-- 取消：`AbortSignal` 贯穿 fetch、退避等待、轮询与 delegate 的 `dispose`。
+- 取消：`AbortSignal` 贯穿 fetch、退避等待、轮询与 delegate；delegate 的调用 signal 中止时会立即停止等待、`dispose` 子代理，返回 `ABORTED` 错误并写入账本。
 
 ## 账本与预算
 

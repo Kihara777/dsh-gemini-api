@@ -621,3 +621,43 @@ test('root may pick "由智能体自行选择" to accept with the requested mode
   assert.equal(fetchImpl.calls.length, 1);
   assert.match(fetchImpl.calls[0].url, /gemini-4-hydrogen/);
 });
+
+test('gemini_delegate cancels, disposes and logs when its call signal aborts', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-delegate-cancel-'));
+  try {
+    const logPath = join(dir, 'usage.jsonl');
+    const controller = new AbortController();
+    let disposed = false;
+    let startedResolve;
+    const started = new Promise((resolve) => { startedResolve = resolve; });
+    const env = setup({
+      cwd: dir,
+      usageLog: logPath,
+      fetchImpl: makeFetcher([]),
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+    });
+    env.ctx.subagents.startActivation = async () => {
+      startedResolve();
+      return {
+        childId: 'child-cancel',
+        name: 'gemini-child',
+        result: new Promise(() => {}),
+        dispose: async () => { disposed = true; },
+      };
+    };
+    const promise = env.tools.get('gemini_delegate').execute(
+      { task: 'x', files: [] },
+      { agent: fakeAgent(), signal: controller.signal, callId: 'call-cancel' },
+    );
+    await started;
+    controller.abort();
+    await assert.rejects(promise, /已取消/);
+    assert.equal(disposed, true);
+    const records = (await readFile(logPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(records.at(-1).tool, 'gemini_delegate');
+    assert.equal(records.at(-1).status, 'error');
+    assert.equal(records.at(-1).error.code, 'ABORTED');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

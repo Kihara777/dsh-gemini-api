@@ -154,7 +154,7 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 上跑：单测、`nod
 
 ## 质量门
 
-- 单测：`node --test test/*.test.mjs`（当前 65 项）。
+- 单测：`node --test test/*.test.mjs`（当前 68 项）。
 - 语法：`node --check lib/*.js`。
 - 产物：`npm pack --dry-run` 检查 `files` 白名单（含 lib/skills/locale/docs/CHANGELOG）。
 - 真实 API 冒烟：手动运行 `GOOGLE_API_KEY=… node scripts/smoke-real.mjs --all`（默认只测文本分析；`--image`/`--video`/`--music` 按需勾选；`--all` 全跑并写入 `gemini-smoke/`）；不进 CI。Files API、子代理路由与界面同意仍需单独冒烟，结果写入日记/维护日志。
