@@ -2,7 +2,7 @@
   "name": "@kihara777/dsh-gemini-api",
   "version": "1.0.0",
   "description": "DeepSeek Harness plugin: delegate multimodal tasks to Google Gemini / AI Studio models (Gemini 4, Nano Banana 3, Gemini Omni, Lyria 4) with user approval — direct API tools plus a Gemini subagent delegation tool.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "repository": {
     "type": "git",

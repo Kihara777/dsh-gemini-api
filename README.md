@@ -167,4 +167,6 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 上跑：单测、`nod
 
 ## 许可
 
-MIT。维护日志与安全说明见 `MAINTENANCE.md` / `SECURITY.md`（随版本更新）。
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
+MITNC-1.0（MIT + NO CLAUDE License，见 [`LICENSE`](LICENSE)）。维护日志与安全说明见 `MAINTENANCE.md` / `SECURITY.md`（随版本更新）。
