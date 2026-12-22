@@ -94,6 +94,18 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 | `video` | `duration` | `3`–`15` 整秒，写成 `"5s"` 或 `5`；默认视频模型 `gemini-omni-1.2-flash` 支持 3–15 秒 |
 | `music` | — | 风格/长度通过 prompt 描述；当前固定请求 WAV |
 
+## 3D 示例任务
+
+Gemini 4 没有原生 text-to-mesh；3D 走 `gemini_delegate` 子代理写 Blender 脚本并导出文件。一个实测过的任务模板：
+
+```
+用 Blender 的 Python API 建一个带绿色小梗的卡通橙子，后台运行 Blender，
+把 GLB 和 STL 都导出到 <工作目录>/gemini-3d-test/，确认文件存在且非空，
+最后回报路径与字节数。用 bash 自行完成，不要问问题。
+```
+
+2026-12-22 隔离 dsh 实测（`google/gemini-4-neon`，high）产出 `orange.glb`（72,692 字节，glTF 2.0，3 节点）与 `orange.stl`（192,084 字节，二进制 STL，3,840 三角）。
+
 ## 同意与隐私
 
 - 主代理（root）调用任一工具时，工具通过 `ctx.userQuestions.askTimed(..., exec.callId, 120s)` 弹出确认问题：列出将发送给 Google AI Studio 的文件、模型选项与「不调用 Gemini」。跳过、选择不调用或无法识别的回答都会被当作拒绝；**120 秒无人回答记为 pending，不调用、不发送文件**。自定义回答里写「同意」或点名模型也被接受。

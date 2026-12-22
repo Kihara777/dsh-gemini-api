@@ -10,6 +10,7 @@
 - 预算守卫：`budget.enabled` 时按 UTC 日界检查每日次数、每日估算美元、已知单次单价；超限不调用；`usageLog: false` 时 fail-closed。
 - 生成参数：图像 `aspect_ratio`/`image_size`/`background`，视频 `aspect_ratio`/`resolution`/`duration`；参数在提问与计费前校验；图像生成迁移 Interactions API。
 - 大文件 Files API 实测：27.7MB 视频真实走 upload → ACTIVE → fileData。
+- 3D 端到端实测：Gemini 4 子代理写 Blender 脚本并导出有效 GLB（72,692 字节，glTF 2.0）与 STL（192,084 字节，3,840 三角）。
 - 发布基础：README/配置参考/DETAIL/SECURITY/CHANGELOG/兼容性说明；GitHub Actions 质量门；NixKits 薄封装同步。
 
 ## [0.1.0] - 2026-12-21
