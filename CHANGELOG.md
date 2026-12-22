@@ -2,6 +2,13 @@
 
 本文件记录 dsh-gemini-api 的用户可见变化。格式遵循 Keep a Changelog 的意图；版本遵循 SemVer。
 
+## [1.1.0] - 2026-12-23
+
+- DSH 原生插件设置页（`lib/client.js`，浏览器半部）：向 DSH Web 的 `settings.section` 注册设置页，仅在 Host 提供 profile 级 `gemini-api` 设置命名空间（插件索引 / `dsh plugin add` 安装）时出现；含 Google API 密钥（写 DSH 凭据，只回显已配置状态）、`apiKeyEnv`、`apiBase`、`provider`、`defaultModel`、`models.*`、`outputDir`。
+- Host 半部新增 schemastery `Config` schema：上述字段声明为 `.volatile()`；`apply` 改为实时读取（`resolveConfig(unwrapConfig(rawConfig))`），保存后下一次调用生效、无需重启插件；`apiBase` 变动时重建内部 client。
+- `package.json` 新增 `./client` 导出与 `dsh.client` 字段；版本 1.1.0。
+- 预设级挂载（如掌灯预设的 `gemini-api` 子行）行为不变，不显示 Web 设置页。
+
 ## [1.0.0] - 2026-12-22
 
 - 子代理授权边界：只有 `gemini_delegate` 获批启动的子代理可免确认调用直连工具；普通 subagent 直接调用会被拒绝。

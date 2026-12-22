@@ -1,5 +1,14 @@
 # 维护日志
 
+## 2026-12-23T07:36:28+09:00
+
+**摘要**：DSH 原生插件设置页（volatile Config + Web 表单 + 凭据密钥）
+
+- Host：新增 schemastery `Config` schema；`provider`/`apiKeyEnv`/`apiBase`/`defaultModel`/`models`/`outputDir`/`budget` 为 `.volatile()`，`apply` 使用实时读取的配置视图；`apiBase` 变化时重建内部 client；`unwrapConfig` 读取 Cordis Volatile 引用。
+- Client：`lib/client.js` 注册 `settings.section` 设置页（仅在 Host 提供 profile 级 `gemini-api` 命名空间时显示），字段经 `configForms` 原子保存；API 密钥经 `credentials.set/unset` 写入 DSH 凭据；`package.json` 新增 `./client` 导出与 `dsh.client`。
+- 预设级挂载（掌灯 `gemini-api` 子行）行为不变；只有插件索引 / `dsh plugin add` 的 profile 级安装显示设置页（按安装方式决定兼容性）。
+- 判据：纯 dsh 0.3.0-rc.4 的临时 DSH_HOME 安装本地 bundle → Web 插件详情页出现设置表单；改 `defaultModel` + 填密钥保存后 profile patch、`settings/describe`、`credentials/describe` 均反映；单测 70 项全绿。
+
 ## 2026-12-21（产品化）
 
 **摘要**：授权边界、错误/重试、用量与预算、生成参数、发布基础

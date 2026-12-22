@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveConfig, modelLabel } from '../lib/config.js';
+import { resolveConfig, modelLabel, isVolatileValue, unwrapConfig } from '../lib/config.js';
 
 test('defaults are usable', () => {
   const cfg = resolveConfig();
@@ -27,6 +27,32 @@ test('allowedModels is sanitized and keeps the default', () => {
 test('unknown model ids keep themselves as labels', () => {
   assert.equal(modelLabel('gemini-4-neon'), 'Gemini 4 Neon');
   assert.equal(modelLabel('some-new-model'), 'some-new-model');
+});
+
+test('unwrapConfig reads Cordis Volatile references (live settings) into plain values', () => {
+  const write = Symbol.for('cosmokit.volatile.write');
+  const volatile = value => ({ get: () => value, [write]: () => {} });
+  const raw = {
+    enabled: true,
+    apiKeyEnv: volatile('MY_GOOGLE_KEY'),
+    models: volatile({ analyze: 'gemini-4-carbon' }),
+    budget: volatile({ enabled: true, maxCallsPerDay: 5 }),
+  };
+  assert.equal(isVolatileValue(raw.apiKeyEnv), true);
+  assert.equal(isVolatileValue(raw.enabled), false);
+  const plain = unwrapConfig(raw);
+  assert.equal(plain.apiKeyEnv, 'MY_GOOGLE_KEY');
+  assert.deepEqual(plain.models, { analyze: 'gemini-4-carbon' });
+  assert.equal(plain.budget.maxCallsPerDay, 5);
+  const resolved = resolveConfig(plain);
+  assert.equal(resolved.apiKeyEnv, 'MY_GOOGLE_KEY');
+  assert.equal(resolved.models.analyze, 'gemini-4-carbon');
+  assert.equal(resolved.budget.enabled, true);
+});
+
+test('unwrapConfig passes plain configs through unchanged', () => {
+  const plain = { apiBase: 'https://example.test', models: { analyze: 'm' } };
+  assert.deepEqual(unwrapConfig(plain), plain);
 });
 
 test('apiBase is trimmed and invalid numbers fall back', () => {

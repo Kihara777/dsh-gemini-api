@@ -1,6 +1,6 @@
 # dsh-gemini-api
 
-DeepSeek Harness（DSH）的多模态委派插件：当 DeepSeek 在多模态任务（截图/图片、音频、视频、PDF/文档、3D 模型等）上不够可靠时，把任务交给 Google Gemini / AI Studio 处理，并在用户同意后调用。当前版本 `1.0.0`。
+DeepSeek Harness（DSH）的多模态委派插件：当 DeepSeek 在多模态任务（截图/图片、音频、视频、PDF/文档、3D 模型等）上不够可靠时，把任务交给 Google Gemini / AI Studio 处理，并在用户同意后调用。当前版本 `1.1.0`。
 
 插件提供三个工具与一份内置技能：
 
@@ -48,6 +48,16 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 
 所需的 Gemini 模型路由由 DSH 的 `llm-pi-ai` 提供方提供（`provider` 默认 `google`），子代理使用的正是这条路由。
 
+## DSH Web 原生设置
+
+通过插件索引或 `dsh plugin add` 作为 **profile 级插件行**安装后，打开 **插件 → Gemini API** 的详情页（或 **设置** 侧栏）就能看到本插件的原生设置页（`settings.section`）：
+
+- **Google API 密钥**：写入 DSH 凭据存储（当前 `apiKeyEnv` 引用名，默认 `GOOGLE_API_KEY`），写入后只回显是否已配置、不回传明文，可一键清除。
+- **可热更新的配置**：`apiKeyEnv`、`apiBase`、`provider`、`defaultModel`、`models.*`、`outputDir`（以及 `budget.*`）；保存写入当前 profile 的 `cordis.patch.yml`，并由 Loader 原地更新 volatile 引用，下一次调用生效，无需重启插件。
+- 普通字段（`enabled`、`allowedModels`、`timeouts`、`retry`、`usageLog`、`maxInlineBytes`）不在表单里，仍走配置文件；改它们会重启插件。
+
+**预设级挂载**（例如 Kitsunome 掌灯预设里的 `gemini-api` 子行）不显示设置页：DSH 的原生设置命名空间只认 profile 级插件行，预设子行沿用预设中的 `config`，行为与之前一致。
+
 ## 配置
 
 插件行可以带 `config`：
@@ -70,6 +80,8 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 | `budget.enabled` | `false` | 开启调用前预算闸门（需 `usageLog`） |
 | `budget.maxCallsPerDay` / `maxEstimatedUsdPerDay` / `maxEstimatedUsdPerCall` | 0 / 0 / 0 | 每日次数、每日估算美元、已知单次单价上限；0 为不限 |
 | `budget.pricing` | 内置 Gemini 4 三档与 `lyria-4` | 单价表（`inputPerMillionUsd`/`outputPerMillionUsd`/`perRequestUsd`），生成模型按你的账单补 |
+
+其中 `provider`、`apiKeyEnv`、`apiBase`、`defaultModel`、`models`、`outputDir`、`budget` 是 `.volatile()` 字段（DSH Web 设置页可热改）；其余是普通配置字段，改后由 Loader 重启插件生效。
 
 模型选择指南：默认 `gemini-4-neon`（编码与 agentic 主力，快）；日常省钱用 `gemini-4-hydrogen`；最难的任务用 `gemini-4-carbon`。不要使用已弃用的 `gemini-4-argon` 或 `Pro/Flash/Flash-Lite Latest` 滚动别名。
 
