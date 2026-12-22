@@ -539,3 +539,57 @@ test('gemini_generate passes normalized video options', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('delegate disposes and logs when the activation result rejects', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-delegate-err-'));
+  try {
+    const logPath = join(dir, 'usage.jsonl');
+    let disposed = false;
+    const activation = {
+      childId: 'child-err',
+      name: 'gemini-child',
+      result: Promise.reject(new Error('child failed')),
+      dispose: async () => { disposed = true; },
+    };
+    const env = setup({
+      cwd: dir,
+      usageLog: logPath,
+      activation,
+      fetchImpl: makeFetcher([]),
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+    });
+    await assert.rejects(
+      () => env.tools.get('gemini_delegate').execute({ task: 'x', files: [] }, exec()),
+      /child failed/,
+    );
+    assert.equal(disposed, true);
+    const records = (await readFile(logPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(records.at(-1).tool, 'gemini_delegate');
+    assert.equal(records.at(-1).status, 'error');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('delegate logs when startActivation rejects before an activation exists', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-delegate-spawnerr-'));
+  try {
+    const logPath = join(dir, 'usage.jsonl');
+    const env = setup({
+      cwd: dir,
+      usageLog: logPath,
+      fetchImpl: makeFetcher([]),
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+    });
+    env.ctx.subagents.startActivation = async () => { throw new Error('spawn failed'); };
+    await assert.rejects(
+      () => env.tools.get('gemini_delegate').execute({ task: 'x', files: [] }, exec()),
+      /spawn failed/,
+    );
+    const records = (await readFile(logPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(records.at(-1).tool, 'gemini_delegate');
+    assert.equal(records.at(-1).status, 'error');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
