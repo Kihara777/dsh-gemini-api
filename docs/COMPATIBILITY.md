@@ -2,7 +2,7 @@
 
 ## 已验证环境
 
-- DSH：`0.2.3-alpha.2`（2026-12-21，生产掌灯会话 + 隔离 dsh 路由探针）。
+- DSH：`0.3.0-rc.4`（2026-12-22，生产掌灯会话；升级后插件仍加载且生成参数代码生效）；`0.2.3-alpha.2`（2026-12-21，生产掌灯会话 + 隔离 dsh 路由探针）。
 - Node.js：`>=24`（官方 24.22.x）。
 - 宿主路由：`llm-pi-ai` 的 `google` 提供方（`agentOptions: {provider: 'google', model: 'gemini-4-neon', reasoningEffort: 'high'}`）。
 - 认证：`GOOGLE_API_KEY`（可经 `apiKeyEnv` 改名）。
@@ -36,3 +36,4 @@
 ## 最近一次核对
 
 - 2026-12-21：图像从 legacy `generateContent` 迁到 Interactions API；真实调用验证 `16:9`/`2K` → 2720×1530；视频 `9:16`/`720p`/`4s` → 720×1280、4.03s；大文件 27.7MB 走 Files API 成功。
+- 2026-12-22：DSH 升级到 `0.3.0-rc.4` 后，运行树 `911dm…` 的插件仍包含 `redactSecret` 与生成参数代码；NixKits `check-preset-derivation` 的 standard id 快照随之更新（`tool-office` → `tool-document`）。

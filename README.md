@@ -142,10 +142,16 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 上跑：单测、`nod
 
 ## 质量门
 
-- 单测：`node --test test/*.test.mjs`（当前 58 项）。
+- 单测：`node --test test/*.test.mjs`（当前 63 项）。
 - 语法：`node --check lib/*.js`。
 - 产物：`npm pack --dry-run` 检查 `files` 白名单（含 lib/skills/locale/docs/CHANGELOG）。
 - 真实 API 冒烟：手动运行 `GOOGLE_API_KEY=… node scripts/smoke-real.mjs --all`（默认只测文本分析；`--image`/`--video`/`--music` 按需勾选；`--all` 全跑并写入 `gemini-smoke/`）；不进 CI。Files API、子代理路由与界面同意仍需单独冒烟，结果写入日记/维护日志。
+
+## 兼容性
+
+- 已在 DSH `0.3.0-rc.4`（2026-12-22）与 `0.2.3-alpha.2`（2026-12-21）上验证；Node.js `>=24`。
+- 依赖 DSH 的 `askTimed`、`subagents.startActivation`、`resolveCredentialRef` 与 `llm-pi-ai` 的 google 提供方；升级 DSH 后先看 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) 的核对清单。
+- 模型/接口弃用与配置覆盖方式也在该文件；遇到上游变化先补测试与真实冒烟，再改默认值。
 
 ## 许可
 
