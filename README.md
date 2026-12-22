@@ -1,6 +1,6 @@
 # dsh-gemini-api
 
-DeepSeek Harness（DSH）的多模态委派插件：当 DeepSeek 在多模态任务（截图/图片、音频、视频、PDF/文档、3D 模型等）上不够可靠时，把任务交给 Google Gemini / AI Studio 处理，并在用户同意后调用。
+DeepSeek Harness（DSH）的多模态委派插件：当 DeepSeek 在多模态任务（截图/图片、音频、视频、PDF/文档、3D 模型等）上不够可靠时，把任务交给 Google Gemini / AI Studio 处理，并在用户同意后调用。当前版本 `1.0.0`。
 
 插件提供三个工具与一份内置技能：
 

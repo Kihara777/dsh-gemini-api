@@ -2,7 +2,7 @@
 
 本文件记录 dsh-gemini-api 的用户可见变化。格式遵循 Keep a Changelog 的意图；版本遵循 SemVer。
 
-## [Unreleased] — 产品化目标 v1.0.0
+## [1.0.0] - 2026-12-22
 
 - 子代理授权边界：只有 `gemini_delegate` 获批启动的子代理可免确认调用直连工具；普通 subagent 直接调用会被拒绝。
 - 同意卡新增与模型选项并列的「由智能体自行选择」：沿用发起调用的模型/默认配置；自定义回答「智能体自行选择 / 让智能体来决定」同样识别。
@@ -13,6 +13,7 @@
 - 生成参数：图像 `aspect_ratio`/`image_size`/`background`，视频 `aspect_ratio`/`resolution`/`duration`；参数在提问与计费前校验；图像生成迁移 Interactions API。
 - 大文件 Files API 实测：27.7MB 视频真实走 upload → ACTIVE → fileData。
 - 3D 端到端实测：Gemini 4 子代理写 Blender 脚本并导出有效 GLB（72,692 字节，glTF 2.0）与 STL（192,084 字节，3,840 三角）。
+- 生产验收：根级同意卡接受/拒绝/120s pending 均实测；`gemini_delegate` 在生产掌灯会话经 UI 同意返回子代理结果（41.0s，账本 `stopReason: completed`）；取消路径 4s 实测返回 `ABORTED`。
 - 发布基础：README/配置参考/DETAIL/SECURITY/CHANGELOG/兼容性说明；GitHub Actions 质量门；NixKits 薄封装同步。
 
 ## [0.1.0] - 2026-12-21
