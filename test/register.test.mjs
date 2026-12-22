@@ -91,7 +91,13 @@ test('analyze asks for consent and sends files only after approval', async () =>
     assert.match(output, /模型回答/);
     assert.equal(env.asked.length, 1);
     assert.match(env.asked[0].questions[0].question, /note\.txt/);
-    assert.deepEqual(env.asked[0].questions[0].options.map((o) => o.label), ['Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Gemini 4 Carbon', '不调用 Gemini']);
+    assert.deepEqual(env.asked[0].questions[0].options.map((o) => o.label), [
+      'Gemini 4 Neon',
+      'Gemini 4 Hydrogen',
+      'Gemini 4 Carbon',
+      '由智能体自行选择',
+      '不调用 Gemini',
+    ]);
     const body = JSON.parse(fetchImpl.calls[0].options.body);
     assert.equal(body.contents[0].parts[0].text, '读一下');
     assert.equal(fetchImpl.calls[0].options.headers['x-goog-api-key'], 'key-for-GOOGLE_API_KEY');
@@ -592,4 +598,26 @@ test('delegate logs when startActivation rejects before an activation exists', a
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('root may pick "由智能体自行选择" to accept with the requested model', async () => {
+  const fetchImpl = makeFetcher([
+    jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }),
+  ]);
+  const env = setup({
+    fetchImpl,
+    answer: { answers: [{ id: 'gemini-consent', selected: ['由智能体自行选择'] }] },
+  });
+  const output = await env.tools.get('gemini_analyze').execute({ prompt: 'x', model: 'gemini-4-hydrogen', files: [] }, exec());
+  assert.match(output, /Gemini gemini-4-hydrogen 的分析结果/);
+  const labels = env.asked[0].questions[0].options.map((option) => option.label);
+  assert.deepEqual(labels, [
+    'Gemini 4 Hydrogen',
+    'Gemini 4 Neon',
+    'Gemini 4 Carbon',
+    '由智能体自行选择',
+    '不调用 Gemini',
+  ]);
+  assert.equal(fetchImpl.calls.length, 1);
+  assert.match(fetchImpl.calls[0].url, /gemini-4-hydrogen/);
 });

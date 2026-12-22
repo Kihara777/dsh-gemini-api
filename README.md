@@ -108,7 +108,7 @@ Gemini 4 没有原生 text-to-mesh；3D 走 `gemini_delegate` 子代理写 Blend
 
 ## 同意与隐私
 
-- 主代理（root）调用任一工具时，工具通过 `ctx.userQuestions.askTimed(..., exec.callId, 120s)` 弹出确认问题：列出将发送给 Google AI Studio 的文件、模型选项与「不调用 Gemini」。跳过、选择不调用或无法识别的回答都会被当作拒绝；**120 秒无人回答记为 pending，不调用、不发送文件**。自定义回答里写「同意」或点名模型也被接受。
+- 主代理（root）调用任一工具时，工具通过 `ctx.userQuestions.askTimed(..., exec.callId, 120s)` 弹出确认问题：列出将发送给 Google AI Studio 的文件、模型选项、「由智能体自行选择」与「不调用 Gemini」。选「由智能体自行选择」表示沿用发起调用时选定的模型/默认配置（不会改成别的模型）；跳过、选择不调用或无法识别的回答都会被当作拒绝；**120 秒无人回答记为 pending，不调用、不发送文件**。自定义回答里写「同意」或点名模型也被接受。
 - 子代理调用 `gemini_analyze` / `gemini_generate` 时不再重复弹窗：`gemini_delegate` 已在父级取得用户同意。**只有经 `gemini_delegate` 获批启动的子代理**能免确认调用；普通子代理直接调用会被拒绝。子代理不能再委派 Gemini 子代理。
 - 文件会离开本机发送到 Google，并可能产生费用；只发送完成任务所必需的文件。
 

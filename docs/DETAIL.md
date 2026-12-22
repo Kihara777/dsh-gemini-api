@@ -12,7 +12,7 @@
 
 ## 同意与授权
 
-- 主代理调用时，工具通过 `ctx.userQuestions.askTimed({questions:[…], agent, signal}, exec.callId, 120_000)` 提问并列出即将发送到 Google 的文件、模型选项与「不调用 Gemini」。
+- 主代理调用时，工具通过 `ctx.userQuestions.askTimed({questions:[…], agent, signal}, exec.callId, 120_000)` 提问并列出即将发送到 Google 的文件、模型选项、「由智能体自行选择」与「不调用 Gemini」。选「由智能体自行选择」时沿用本次调用的模型/默认配置。
 - 跳过、选择不调用、无法识别的回答记为拒绝；120 秒无人回答记为 `pending`，不调用、不发送文件。自定义回答写「同意」或模型简称/模型 id 也接受。
 - `gemini_delegate` 预分配 `childId` 并在 activation 存活期间登记为 approved；只有该子代理可免二次确认调用直连工具，其它 subagent 调用会被明确拒绝。子代理不能再委派 Gemini 子代理。
 
