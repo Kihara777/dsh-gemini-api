@@ -103,3 +103,29 @@ test('agent choice sits beside the model options and is accepted', () => {
     );
   }
 });
+
+test('2026-12-27: looser custom parsing + value match + heard diagnostic', () => {
+  // 句首肯定带下文：旧版整串锚定会判 unrecognized
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '可以使用' }] }, CHOICES).value,
+    'gemini-4-neon',
+  );
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '同意用 Gemini 4 Hydrogen' }] }, CHOICES).value,
+    'gemini-4-hydrogen',
+  );
+  // 否定词在句中：不能被句首肯定放过
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '可以，但不要用 Gemini' }] }, CHOICES).reason,
+    'declined',
+  );
+  // selected 用 value 也认
+  assert.equal(
+    interpretConsent({ answers: [{ id: 'gemini-consent', selected: ['gemini-4-neon'] }] }, CHOICES).value,
+    'gemini-4-neon',
+  );
+  // 认不出的答案要带回「你答的是…」给消息/日志
+  const un = interpretConsent({ answers: [{ id: 'gemini-consent', selected: [], custom: '再看看吧' }] }, CHOICES);
+  assert.equal(un.reason, 'unrecognized-answer');
+  assert.equal(un.heard, '再看看吧');
+});
