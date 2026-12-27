@@ -94,6 +94,7 @@ test('analyze asks for consent and sends files only after approval', async () =>
     assert.deepEqual(env.asked[0].questions[0].options.map((o) => o.label), [
       'Gemini 4 Neon',
       'Gemini 4 Hydrogen',
+      'Gemini Helium',
       'Gemini 4 Carbon',
       '由智能体自行选择',
       '不调用 Gemini',
@@ -614,6 +615,7 @@ test('root may pick "由智能体自行选择" to accept with the requested mode
   assert.deepEqual(labels, [
     'Gemini 4 Hydrogen',
     'Gemini 4 Neon',
+    'Gemini Helium',
     'Gemini 4 Carbon',
     '由智能体自行选择',
     '不调用 Gemini',

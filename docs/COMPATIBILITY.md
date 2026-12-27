@@ -11,7 +11,7 @@
 
 | 能力 | 模型 id | 接口 | 关键字段 |
 |---|---|---|---|
-| 分析 | `gemini-4-neon` / `hydrogen` / `carbon` | `POST /v1beta/models/{model}:generateContent` | `contents[].parts[]`、`usageMetadata` |
+| 分析 | `gemini-4-neon` / `hydrogen` / `helium` / `carbon` | `POST /v1beta/models/{model}:generateContent` | `contents[].parts[]`、`usageMetadata` |
 | 大文件上传 | — | `POST /upload/v1beta/files` + PUT + 轮询 `GET /v1beta/files/{name}` | `x-goog-upload-url`、`fileData.fileUri` |
 | 图像生成 | `gemini-nano-banana-3` | `POST /v1beta/interactions` | `response_format.type=image`，`aspect_ratio`、`image_size`、`background` |
 | 视频生成 | `gemini-omni-1.2-flash` | `POST /v1beta/interactions` + 轮询 `GET /v1beta/interactions/{id}` | `response_format.type=video`，`aspect_ratio`、`resolution`、`duration` |

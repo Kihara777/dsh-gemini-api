@@ -8,7 +8,7 @@ test('defaults are usable', () => {
   assert.equal(cfg.provider, 'google');
   assert.equal(cfg.apiKeyEnv, 'GOOGLE_API_KEY');
   assert.equal(cfg.defaultModel, 'gemini-4-neon');
-  assert.deepEqual(cfg.allowedModels, ['gemini-4-neon', 'gemini-4-hydrogen', 'gemini-4-carbon']);
+  assert.deepEqual(cfg.allowedModels, ['gemini-4-neon', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-4-carbon']);
   assert.equal(cfg.models.image, 'gemini-nano-banana-3');
   assert.equal(cfg.maxInlineBytes, 18 * 1024 * 1024);
   assert.equal(cfg.outputDir, 'gemini-output');

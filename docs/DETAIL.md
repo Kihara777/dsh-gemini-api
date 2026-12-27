@@ -4,7 +4,7 @@
 
 ## 工具
 
-- **`gemini_analyze`** — 直连 Gemini 原生 API 理解文本 + 图片/音频/视频/PDF/文档。默认 `gemini-4-neon`，可选 `gemini-4-hydrogen` / `gemini-4-carbon`。音频、视频、PDF 走 `inlineData`（≤18 MiB）或 Files API（上传 → 轮询 ACTIVE → `fileData`）。
+- **`gemini_analyze`** — 直连 Gemini 原生 API 理解文本 + 图片/音频/视频/PDF/文档。默认 `gemini-4-neon`，可选 `gemini-4-hydrogen` / `gemini-helium` / `gemini-4-carbon`。音频、视频、PDF 走 `inlineData`（≤18 MiB）或 Files API（上传 → 轮询 ACTIVE → `fileData`）。
 - **`gemini_generate`** — 直连生成模型保存资产到会话工作区：`image` 用 `gemini-nano-banana-3`（Interactions API），`video` 用 `gemini-omni-1.2-flash`（Interactions API，带原生音频），`music` 用 `lyria-4`（`generateContent`）。返回绝对路径；图像/视频参数先校验再提问与透传。
 - **`gemini_delegate`** — 询问用户选择 Gemini 4 模型后，启动 DSH 子代理（`provider: spawn`，`agentOptions: {provider: 'google', model: 'gemini-4-neon', reasoningEffort: 'high'}`），等待其最终答复后 `dispose`。子代理继承同一预设，可使用 `gemini_analyze` / `gemini_generate`、`read_image`、文件工具与 `bash`；**3D 模型**由子代理写 Blender 脚本并导出 STL/GLB。
 

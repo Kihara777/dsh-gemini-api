@@ -22,7 +22,7 @@
 
 ## 模型
 
-- 默认 `gemini-4-neon`（编码与 agentic 主力，快）。日常省钱用 `gemini-4-hydrogen`；最难的任务用 `gemini-4-carbon`。
+- 默认 `gemini-4-neon`（编码与 agentic 主力，快）。日常省钱用 `gemini-4-hydrogen` 或 `gemini-helium`；最难的任务用 `gemini-4-carbon`。
 - 不要使用 `gemini-4-argon`（已弃用）或 `Pro/Flash/Flash-Lite Latest` 这类滚动别名。不要在用户未选择时擅自换更贵的模型。
 
 ## 结果评估（必须做）

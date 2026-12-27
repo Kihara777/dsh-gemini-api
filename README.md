@@ -69,7 +69,7 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 | `apiKeyEnv` | `GOOGLE_API_KEY` | 凭据引用名 |
 | `apiBase` | `https://generativelanguage.googleapis.com` | Gemini API 根地址 |
 | `defaultModel` | `gemini-4-neon` | `gemini_delegate` / 默认分析的模型 |
-| `allowedModels` | `gemini-4-neon`、`gemini-4-hydrogen`、`gemini-4-carbon` | 提问时提供的模型选项 |
+| `allowedModels` | `gemini-4-neon`、`gemini-4-hydrogen`、`gemini-helium`、`gemini-4-carbon` | 提问时提供的模型选项 |
 | `models.analyze` / `models.delegate` | `gemini-4-neon` | 直接分析与子代理的模型 |
 | `models.image` / `models.video` / `models.music` | `gemini-nano-banana-3` / `gemini-omni-1.2-flash` / `lyria-4` | 生成模型 |
 | `maxInlineBytes` | 18 MiB | 小于此值的文件走 `inlineData`，更大走 Files API |
@@ -83,11 +83,11 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 
 其中 `provider`、`apiKeyEnv`、`apiBase`、`defaultModel`、`models`、`outputDir`、`budget` 是 `.volatile()` 字段（DSH Web 设置页可热改）；其余是普通配置字段，改后由 Loader 重启插件生效。
 
-模型选择指南：默认 `gemini-4-neon`（编码与 agentic 主力，快）；日常省钱用 `gemini-4-hydrogen`；最难的任务用 `gemini-4-carbon`。不要使用已弃用的 `gemini-4-argon` 或 `Pro/Flash/Flash-Lite Latest` 滚动别名。
+模型选择指南：默认 `gemini-4-neon`（编码与 agentic 主力，快）；日常省钱用 `gemini-4-hydrogen` 或 `gemini-helium`；最难的任务用 `gemini-4-carbon`。不要使用已弃用的 `gemini-4-argon` 或 `Pro/Flash/Flash-Lite Latest` 滚动别名。
 
 ## 多模态边界（很重要）
 
-- **Gemini 4 聊天模型**（`gemini-4-neon/hydrogen/carbon`）接受 Text、Image、Video、Audio、Documents（PDF/Office/OpenDocument）输入，**输出只有 Text**；没有原生 text-to-3D/mesh 能力。
+- **Gemini 4 聊天模型**（`gemini-4-neon/hydrogen/carbon`、`gemini-helium`）接受 Text、Image、Video、Audio、Documents（PDF/Office/OpenDocument）输入，**输出只有 Text**；没有原生 text-to-3D/mesh 能力。
 - **DSH 的模型层只有 text/image 两种输入块**，所以音频/视频/PDF 等由本插件直连 Gemini 原生 API，而不是交给 DSH 的模型路由。
 - **3D 模型**请用 `gemini_delegate`：Gemini 4 没有原生 text-to-mesh API，子代理应写 Blender（本机 PATH 上有 `blender`）或 Three.js 脚本并导出 STL/GLB。Genie 4 生成的是不可导出的实时世界，不是网格。
 - **图像生成**用 `gemini-nano-banana-3`（Nano Banana 3，Interactions API，支持图像编辑）；**视频**用 `gemini-omni-1.2-flash`（Interactions API，带原生音频；Veo 3.1 预览模型已于 2026-10-22 在 Gemini API 关停）；**音乐**用 `lyria-4`（`generateContent`）。
