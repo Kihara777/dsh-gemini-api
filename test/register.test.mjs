@@ -681,6 +681,9 @@ test('gemini_models returns the live catalog, newest first, with notes', async (
   assert.ok(a >= 0 && b > a && c > b, out);
   assert.match(out, /Helium 轻量高速档/);
   assert.ok(!out.includes('gemini-embedding-1'), out);
+  assert.match(out, /## 推荐（当前代/);
+  assert.match(out, /## 较旧（过时/);
+  assert.match(out, /只把合适的 1–3 个 id 作为 candidates/);
 });
 
 test('candidates from gemini_models become consent options with their notes', async () => {
@@ -711,9 +714,130 @@ test('candidates from gemini_models become consent options with their notes', as
       '不调用 Gemini',
     ]);
     assert.match(env.asked[0].questions[0].options[0].description, /高速档/);
+    assert.match(env.asked[0].questions[0].options[0].description, /花销：输入 \$1\.50 \/ 输出 \$7\.50 每百万 token/);
+    assert.match(env.asked[0].questions[0].options[0].description, /状态：当前代/);
     assert.match(fetchImpl.calls[1].url, /gemini-helium/);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('default consent options fold outdated models, keeping only current-generation picks', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'a.txt'), 'hello');
+    const fetchImpl = makeFetcher([
+      jsonResponse({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      config: { allowedModels: ['gemini-4-neon', 'gemini-2.5-flash', 'gemini-4-argon', 'gemini-helium'] },
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 4 Neon'] }] },
+    });
+    const out = await env.tools.get('gemini_analyze').execute(
+      { prompt: 'x', files: [{ path: 'a.txt' }] },
+      exec(),
+    );
+    assert.match(out, /Gemini gemini-4-neon 的分析结果/);
+    const options = env.asked[0].questions[0].options;
+    assert.deepEqual(options.map((o) => o.label), [
+      'Gemini 4 Neon',
+      'Gemini Helium',
+      '由智能体自行选择',
+      '不调用 Gemini',
+    ]);
+    assert.match(options[0].description, /编码与 agentic 主力/);
+    assert.match(options[0].description, /花销：输入 \$3 \/ 输出 \$15 每百万 token/);
+    assert.ok(!options.some((o) => /2\.5|Argon/.test(JSON.stringify(o))), JSON.stringify(options));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('an explicit outdated model stays in the options and is marked 过时', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'a.txt'), 'hello');
+    const fetchImpl = makeFetcher([
+      jsonResponse({ candidates: [{ content: { parts: [{ text: '旧模型回答' }] }, finishReason: 'STOP' }] }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      config: { allowedModels: ['gemini-4-neon', 'gemini-2.5-flash'] },
+      answer: { answers: [{ id: 'gemini-consent', selected: ['gemini-2.5-flash'] }] },
+    });
+    const out = await env.tools.get('gemini_analyze').execute(
+      { prompt: 'x', model: 'gemini-2.5-flash', files: [{ path: 'a.txt' }] },
+      exec(),
+    );
+    assert.match(out, /Gemini gemini-2.5-flash 的分析结果/);
+    const options = env.asked[0].questions[0].options;
+    assert.deepEqual(options.map((o) => o.label), [
+      'gemini-2.5-flash',
+      'Gemini 4 Neon',
+      '由智能体自行选择',
+      '不调用 Gemini',
+    ]);
+    assert.match(options[0].description, /^【过时】/);
+    assert.match(options[0].description, /价格未在插件登记，以 Google 官方价目为准/);
+    assert.match(options[1].description, /状态：当前代/);
+    assert.match(fetchImpl.calls[0].url, /gemini-2\.5-flash/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('explicit candidates that include an outdated model keep it and mark it 过时', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'a.txt'), 'hello');
+    const fetchImpl = makeFetcher([
+      jsonResponse({ models: [
+        { name: 'models/gemini-4-neon', displayName: 'Gemini 4 Neon', supportedGenerationMethods: ['generateContent'], description: 'neon' },
+        { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'], description: 'old' },
+      ] }),
+      jsonResponse({ candidates: [{ content: { parts: [{ text: '旧候选回答' }] }, finishReason: 'STOP' }] }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini 2.5 Flash'] }] },
+    });
+    const out = await env.tools.get('gemini_analyze').execute(
+      { prompt: 'x', files: [{ path: 'a.txt' }], candidates: ['gemini-2.5-flash'] },
+      exec(),
+    );
+    assert.match(out, /Gemini gemini-2.5-flash 的分析结果/);
+    const options = env.asked[0].questions[0].options;
+    assert.deepEqual(options.map((o) => o.label), [
+      'Gemini 2.5 Flash',
+      'Gemini 4 Neon',
+      '由智能体自行选择',
+      '不调用 Gemini',
+    ]);
+    assert.match(options[0].description, /^【过时】/);
+    assert.match(options[0].description, /价格未在插件登记，以 Google 官方价目为准/);
+    assert.match(options[1].description, /花销：输入 \$3 \/ 输出 \$15 每百万 token/);
+    assert.match(fetchImpl.calls[1].url, /gemini-2\.5-flash/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('tool descriptions tell the main session to fold models and pass 1–3 candidates', () => {
+  const env = setup({ fetchImpl: makeFetcher([]) });
+  const modelsDescription = env.tools.get('gemini_models').description;
+  assert.match(modelsDescription, /1–3/);
+  assert.match(modelsDescription, /fold away outdated models/);
+  assert.match(modelsDescription, /strengths and cost/);
+  for (const name of ['gemini_analyze', 'gemini_delegate']) {
+    const desc = env.tools.get(name).parameters.candidates.description;
+    assert.match(desc, /1–3 个/);
+    assert.match(desc, /折叠掉过时/);
+    assert.match(desc, /特色与花销/);
+    assert.match(desc, /标注「过时」/);
   }
 });
 
