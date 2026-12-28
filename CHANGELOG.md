@@ -2,6 +2,15 @@
 
 本文件记录 dsh-gemini-api 的用户可见变化。格式遵循 Keep a Changelog 的意图；版本遵循 SemVer。
 
+## [Unreleased] - 2026-12-28
+
+- 模型元数据补全（`lib/config.js` 的 `MODEL_PROFILES` + `describeModelById`）：说明包含定位（擅长什么）、花销（每百万 token 输入/输出 USD；`lyria-4` 每次 $0.10；未登记价格的模型明确写「价格未在插件登记，以 Google 官方价目为准」，不编造数字）、状态（当前代 / 旧代过时 / 已弃用 / 滚动别名 / 预览版 / 生成模型 / 不适用）与输入模态。
+- `gemini_models`（`formatCatalog`）改为分组输出：推荐（当前代）、较旧（过时，默认折叠）、不适用于本任务 / 不推荐（转写 / live / 机器人 / 滚动别名 / 已弃用 / 预览版）；行内附上下文上限，结尾指示主 session 按任务折叠后只传 1–3 个 `candidates`。
+- 确认框选项说明改为「特色 + 花销 + 状态 + 输入模态」；没有 `candidates` 时默认折叠过时/非推荐模型、只列当前代推荐；显式传入的 `candidates` / `model` 即使过时也保留并标注「【过时】」。
+- `gemini_generate` 确认框说明加入生成模型定位与花销（`generationNote`）。
+- 工具 description 与 `gemini-multimodal` 技能明确要求：先折叠过时与不能满足本次需求（模态、上下文、价格、不适用）的模型，再传 1–3 个 `candidates`，不要把全部实时模型列给用户。
+- 测试 83 项（新增 `test/models.test.mjs` 与 register 回归测试）。
+
 ## [1.1.0] - 2026-12-23
 
 - DSH 原生插件设置页（`lib/client.js`，浏览器半部）：向 DSH Web 的 `settings.section` 注册设置页，仅在 Host 提供 profile 级 `gemini-api` 设置命名空间（插件索引 / `dsh plugin add` 安装）时出现；含 Google API 密钥（写 DSH 凭据，只回显已配置状态）、`apiKeyEnv`、`apiBase`、`provider`、`defaultModel`、`models.*`、`outputDir`。

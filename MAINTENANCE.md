@@ -1,5 +1,15 @@
 # 维护日志
 
+## 2026-12-28
+
+**摘要**：模型介绍补全与确认框折叠（定位 / 花销 / 状态 / 模态；分组目录；默认折叠过时模型）
+
+- 元数据：`MODEL_PROFILES` + `describeModelById`（`lib/config.js`）统一生成「特色 + 花销 + 状态 + 输入模态」；价格只读 `DEFAULT_PRICING`（Gemini 4 四档与 `lyria-4`），其它写「价格未在插件登记，以 Google 官方价目为准」（官方价目参考 https://ai.google.dev/gemini-api/docs/pricing ，2026-12-28 检索）；状态规则：4 代为当前代、3.x 及以下旧代过时、4 代带 preview 标预览版、`-latest` 为滚动别名、`gemini-4-argon` 已弃用、转写/live/机器人/生成/嵌入族标不适用。
+- `gemini_models` 输出分组（推荐当前代 / 较旧过时 / 不适用或不推荐）+ 上下文输入/输出上限 + 折叠后只传 1–3 个 candidates 的指示。
+- 确认框：无 candidates 时默认折叠过时/非推荐（preferred 即使是过时模型也保留并标注）；显式 candidates/model 含过时模型保留并加「【过时】」；`gemini_generate` 开始生成说明加入生成模型定位与花销。
+- 工具 description 与 `gemini-multimodal` 技能同步：先按任务折叠过时与不满足需求（模态 / 上下文 / 价格）的模型，再传 1–3 个 candidates；说明选项已含特色与花销。
+- 判据：`node --test test/*.test.mjs` 83 项全绿（新增 `test/models.test.mjs` 5 项 + register 4 项）；README / DETAIL / COMPATIBILITY / CHANGELOG 同步。
+
 ## 2026-12-23T07:36:28+09:00
 
 **摘要**：DSH 原生插件设置页（volatile Config + Web 表单 + 凭据密钥）

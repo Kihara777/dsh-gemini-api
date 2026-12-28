@@ -25,6 +25,7 @@
 - [ ] `generateContent` 的 `usageMetadata` 与 Interactions 的 `usage` 字段是否仍是当前两种形状（`promptTokenCount`/`candidatesTokenCount` 与 `total_input_tokens`/`total_output_tokens`）。
 - [ ] DSH 的 `askTimed`、`subagents.startActivation`、`resolveCredentialRef` 签名是否变化（看发布说明与 `dsh-plugin` 类型）。
 - [ ] 弃用模型（例如 Veo 3.1 预览于 2026-10-22 在 Gemini API 关停）是否影响默认值；更新 `DEFAULT_MODELS`、README 与 NixKits 文档。
+- [ ] 价格与模型代际：`MODEL_PROFILES` / `DEFAULT_PRICING` 与 [Google 官方价目](https://ai.google.dev/gemini-api/docs/pricing)（2026-12-28 检索）是否仍一致；`gemini_models` 的分组（当前代推荐 / 旧代过时 / 不适用）与 `gemini-4-argon` 等弃用状态是否需要更新。
 
 ## 配置覆盖（不改代码的应对）
 

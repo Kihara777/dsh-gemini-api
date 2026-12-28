@@ -2,18 +2,18 @@
 
 DeepSeek Harness（DSH）的多模态委派插件：当 DeepSeek 在多模态任务（截图/图片、音频、视频、PDF/文档、3D 模型等）上不够可靠时，把任务交给 Google Gemini / AI Studio 处理，并在用户同意后调用。当前版本 `1.1.0`。
 
-插件提供三个工具与一份内置技能：
+插件提供四个工具与一份内置技能：
 
 | 工具 | 作用 | 路径 |
 |---|---|---|
 | `gemini_analyze` | 理解文本 + 图片/音频/视频/PDF/文档 | 插件直连 Gemini 原生 API（默认 `gemini-4-neon`） |
 | `gemini_generate` | 生成图像 / 视频 / 音乐 | 直连 Google AI Studio 生成模型（`Nano Banana 3` / `gemini-omni-1.2-flash` / `lyria-4`），产物保存到工作区 |
 | `gemini_delegate` | 多步多模态任务、3D 模型（Blender 脚本） | 先向用户请求同意，再启动 DSH 子代理（`google/gemini-4-neon`，high），等待最终结果 |
-| `gemini_models` | 实时拉取 Gemini 模型列表（够新→…，带擅长/定价说明） | `/v1beta/models`；主 session 初筛后把 id 列表作为 `candidates` 传进确认框 |
+| `gemini_models` | 实时拉取 Gemini 模型列表并分组（推荐当前代 / 较旧过时 / 不适用或不推荐），每项带定位、花销、状态与输入模态 | `/v1beta/models`；主 session 按任务折叠后只把 1–3 个 id 作为 `candidates` 传进确认框 |
 
 内置技能 `gemini-multimodal` 指导主代理何时触发、如何选择工具、确认与隐私、结果评估（不得盲信 Gemini 的观察）。
 
-模型备选是动态的：`gemini_models` 从 API 拉实时列表（按代际够新排序，附擅长说明），主 session 初筛后通过 `candidates` 交给确认框。用户在确认框里自己写回答（未选选项）时不算同意：工具返「还不是同意」，主 session 先分析，再带 `confirmed: true` 重呼，弹出「确认执行」框二次确认后才发送。
+模型备选是动态的：`gemini_models` 从 API 拉实时列表并按状态分组——**推荐（当前代）**、**较旧（过时，默认折叠）**、**不适用于本任务 / 不推荐**（转写 / live / 机器人 / 滚动别名 / 已弃用 / 预览版）——每项带定位（擅长什么）、花销（每百万 token 输入/输出 USD，未登记时明确写「价格未在插件登记，以 Google 官方价目为准」）、状态与输入模态。主 session 按本次任务需求折叠掉过时与不满足需求（模态不支持、上下文不够、价格超预算等）的模型，只把合适的 1–3 个 id 通过 `candidates` 交给确认框；确认框选项的说明就是特色 + 花销，对模型一无所知的用户也能照说明选。不传 `candidates` 时默认只列 `allowedModels` 中的当前代推荐（过时模型默认折叠）；显式传入的 `candidates` 或 `model` 若含过时模型，仍保留该选项并标注「过时」。用户在确认框里自己写回答（未选选项）时不算同意：工具返「还不是同意」，主 session 先分析，再带 `confirmed: true` 重呼，弹出「确认执行」框二次确认后才发送。
 
 文档：[实现细节](docs/DETAIL.md) · [安全说明](SECURITY.md) · [兼容性与弃用跟踪](docs/COMPATIBILITY.md) · [变更日志](CHANGELOG.md) · [维护日志](MAINTENANCE.md)。
 
@@ -86,7 +86,7 @@ dsh plugin --profile web add github:Kihara777/dsh-gemini-api
 
 其中 `provider`、`apiKeyEnv`、`apiBase`、`defaultModel`、`models`、`outputDir`、`budget` 是 `.volatile()` 字段（DSH Web 设置页可热改）；其余是普通配置字段，改后由 Loader 重启插件生效。
 
-模型选择指南：默认 `gemini-4-neon`（编码与 agentic 主力，快）；日常省钱用 `gemini-4-hydrogen` 或 `gemini-helium`；最难的任务用 `gemini-4-carbon`。不要使用已弃用的 `gemini-4-argon` 或 `Pro/Flash/Flash-Lite Latest` 滚动别名。
+模型选择指南：默认 `gemini-4-neon`（编码与 agentic 主力：写代码、调用工具、多步骤任务，快；输入 $3 / 输出 $15 每百万 token）；日常省钱用 `gemini-4-hydrogen`（$1.50 / $7.50）或 `gemini-helium`（轻量高速档，$1.50 / $7.50，2026-12 起接替 Hydrogen 定位）；最难的任务用 `gemini-4-carbon`（$4 / $20）。其它模型（旧代、滚动别名、生成模型等）的价格未在插件登记，以 [Google 官方价目](https://ai.google.dev/gemini-api/docs/pricing) 为准（2026-12-28 检索），可在 `budget.pricing` 自行登记。不要使用已弃用的 `gemini-4-argon` 或 `Pro/Flash/Flash-Lite Latest` 滚动别名。
 
 ## 多模态边界（很重要）
 
@@ -169,7 +169,7 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 上跑：单测、`nod
 
 ## 质量门
 
-- 单测：`node --test test/*.test.mjs`（当前 68 项）。
+- 单测：`node --test test/*.test.mjs`（当前 83 项）。
 - 语法：`node --check lib/*.js`。
 - 产物：`npm pack --dry-run` 检查 `files` 白名单（含 lib/skills/locale/docs/CHANGELOG）。
 - 真实 API 冒烟：手动运行 `GOOGLE_API_KEY=… node scripts/smoke-real.mjs --all`（默认只测文本分析；`--image`/`--video`/`--music` 按需勾选；`--all` 全跑并写入 `gemini-smoke/`）；不进 CI。Files API、子代理路由与界面同意仍需单独冒烟，结果写入日记/维护日志。
