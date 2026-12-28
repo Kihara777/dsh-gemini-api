@@ -9,8 +9,11 @@ DeepSeek Harness（DSH）的多模态委派插件：当 DeepSeek 在多模态任
 | `gemini_analyze` | 理解文本 + 图片/音频/视频/PDF/文档 | 插件直连 Gemini 原生 API（默认 `gemini-4-neon`） |
 | `gemini_generate` | 生成图像 / 视频 / 音乐 | 直连 Google AI Studio 生成模型（`Nano Banana 3` / `gemini-omni-1.2-flash` / `lyria-4`），产物保存到工作区 |
 | `gemini_delegate` | 多步多模态任务、3D 模型（Blender 脚本） | 先向用户请求同意，再启动 DSH 子代理（`google/gemini-4-neon`，high），等待最终结果 |
+| `gemini_models` | 实时拉取 Gemini 模型列表（够新→…，带擅长/定价说明） | `/v1beta/models`；主 session 初筛后把 id 列表作为 `candidates` 传进确认框 |
 
 内置技能 `gemini-multimodal` 指导主代理何时触发、如何选择工具、确认与隐私、结果评估（不得盲信 Gemini 的观察）。
+
+模型备选是动态的：`gemini_models` 从 API 拉实时列表（按代际够新排序，附擅长说明），主 session 初筛后通过 `candidates` 交给确认框。用户在确认框里自己写回答（未选选项）时不算同意：工具返「还不是同意」，主 session 先分析，再带 `confirmed: true` 重呼，弹出「确认执行」框二次确认后才发送。
 
 文档：[实现细节](docs/DETAIL.md) · [安全说明](SECURITY.md) · [兼容性与弃用跟踪](docs/COMPATIBILITY.md) · [变更日志](CHANGELOG.md) · [维护日志](MAINTENANCE.md)。
 

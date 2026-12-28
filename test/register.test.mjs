@@ -63,7 +63,7 @@ function exec(agent = fakeAgent()) {
 
 test('plugin registers the three tools and the skill provider only when enabled', () => {
   const env = setup();
-  assert.deepEqual([...env.tools.keys()].sort(), ['gemini_analyze', 'gemini_delegate', 'gemini_generate']);
+  assert.deepEqual([...env.tools.keys()].sort(), ['gemini_analyze', 'gemini_delegate', 'gemini_generate', 'gemini_models']);
   assert.equal(env.providers.length, 1);
   const provider = env.providers[0]();
   assert.equal(provider.name, 'gemini-multimodal');
@@ -659,6 +659,90 @@ test('gemini_delegate cancels, disposes and logs when its call signal aborts', a
     assert.equal(records.at(-1).tool, 'gemini_delegate');
     assert.equal(records.at(-1).status, 'error');
     assert.equal(records.at(-1).error.code, 'ABORTED');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('gemini_models returns the live catalog, newest first, with notes', async () => {
+  const fetchImpl = makeFetcher([
+    jsonResponse({ models: [
+      { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'], description: 'old' },
+      { name: 'models/gemini-4-neon', displayName: 'Gemini 4 Neon', supportedGenerationMethods: ['generateContent'], description: 'x' },
+      { name: 'models/gemini-helium', displayName: 'Gemini Helium', supportedGenerationMethods: ['generateContent'], description: 'helium desc' },
+      { name: 'models/gemini-embedding-1', displayName: 'Embedding', supportedGenerationMethods: ['embedContent'] },
+    ] }),
+  ]);
+  const env = setup({ fetchImpl });
+  const out = await env.tools.get('gemini_models').execute({}, exec());
+  const a = out.indexOf('gemini-4-neon');
+  const b = out.indexOf('gemini-helium');
+  const c = out.indexOf('gemini-2.5-flash');
+  assert.ok(a >= 0 && b > a && c > b, out);
+  assert.match(out, /Helium 轻量高速档/);
+  assert.ok(!out.includes('gemini-embedding-1'), out);
+});
+
+test('candidates from gemini_models become consent options with their notes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'a.txt'), 'hello');
+    const fetchImpl = makeFetcher([
+      jsonResponse({ models: [
+        { name: 'models/gemini-helium', displayName: 'Gemini Helium', supportedGenerationMethods: ['generateContent'], description: 'helium' },
+        { name: 'models/gemini-4-carbon', displayName: 'Gemini 4 Carbon', supportedGenerationMethods: ['generateContent'], description: 'carbon' },
+      ] }),
+      jsonResponse({ candidates: [{ content: { parts: [{ text: 'hélium 回答' }] }, finishReason: 'STOP' }] }),
+    ]);
+    const env = setup({
+      cwd: dir,
+      fetchImpl,
+      answer: { answers: [{ id: 'gemini-consent', selected: ['Gemini Helium'] }] },
+    });
+    const out = await env.tools.get('gemini_analyze').execute(
+      { prompt: 'x', files: [{ path: 'a.txt' }], candidates: ['gemini-helium'] },
+      exec(),
+    );
+    assert.match(out, /gemini-helium/);
+    assert.deepEqual(env.asked[0].questions[0].options.map((o) => o.label), [
+      'Gemini Helium',
+      'Gemini 4 Neon',
+      '由智能体自行选择',
+      '不调用 Gemini',
+    ]);
+    assert.match(env.asked[0].questions[0].options[0].description, /高速档/);
+    assert.match(fetchImpl.calls[1].url, /gemini-helium/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('custom answer defers to the main session; confirmed:true asks the final confirmation', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-gemini-reg-'));
+  try {
+    await writeFile(join(dir, 'a.txt'), 'hello');
+    const fetchImpl = makeFetcher([
+      jsonResponse({ candidates: [{ content: { parts: [{ text: '模型回答' }] }, finishReason: 'STOP' }] }),
+    ]);
+    let answer = { answers: [{ id: 'gemini-consent', selected: [], custom: '先只发前面两页吧，稍后再说' }] };
+    const env = setup({ cwd: dir, fetchImpl, answer: () => answer });
+    const out1 = await env.tools.get('gemini_analyze').execute(
+      { prompt: 'x', files: [{ path: 'a.txt' }] },
+      exec(),
+    );
+    assert.match(out1, /还不是同意/);
+    assert.match(out1, /先只发前面两页吧/);
+    assert.match(out1, /confirmed: true/);
+    assert.equal(fetchImpl.calls.length, 0);
+    answer = { answers: [{ id: 'gemini-consent', selected: ['确认执行'] }] };
+    const out2 = await env.tools.get('gemini_analyze').execute(
+      { prompt: 'x', files: [{ path: 'a.txt' }], confirmed: true },
+      exec(),
+    );
+    assert.equal(env.asked.length, 2);
+    assert.match(env.asked[1].questions[0].question, /最终确认/);
+    assert.deepEqual(env.asked[1].questions[0].options.map((o) => o.label), ['确认执行', '不调用 Gemini']);
+    assert.match(out2, /模型回答/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
